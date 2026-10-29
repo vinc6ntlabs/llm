@@ -116,3 +116,36 @@ spec：`.kiro/specs/llm-execution-framework/`（requirements.md、design.md、ta
 ### 遗留问题
 
 - 无。
+
+## 检查点 11：Service（任务 10 至 11）
+
+### 改动
+
+- 任务 10.1、10.5、10.6：`llm_framework/service.py`。纯函数 `resolve_bind`、`format_api_base_url`、`models_payload`、`prepare_chat_request`；数据类 `BindPlan`、`ErrorReply`；异常 `ServiceBindError`；`Service`（`__init__` 中绑定并监听，`start`、`stop`）和请求处理。只导入标准库。
+- 任务 10.7：`tests/support/fake_backend_server.py`（Fake_Backend 服务进程的 HTTP 部分，只用标准库；`start_in_thread()` 供测试线程使用）。
+- 任务 10.2 至 10.4、10.8、10.9：`tests/test_service.py`（Property 12、13、16，请求处理和绑定的示例测试）。
+
+### 验证
+
+- `.venv-test/bin/pytest`：115 个测试全部通过，0 个跳过，pytest 报告 8.11 秒（墙钟 8.45 秒）。本阶段新增 40 个，都在 `test_service.py` 中。
+- 在进程环境变量中设置 `HF_TOKEN`、`MODEL_ID`（空）、`BACKEND=x`、`BACKEND_ARGS='"'`、`PORT=abc`、`HOST=localhost`、`HF_ENDPOINT=http://example.com`、`HF_HUB_DISABLE_TELEMETRY=0` 后运行：115 个通过。用 `--hypothesis-seed` 1 至 3 各运行一次：每次 115 个通过。另一个进程占用 `127.0.0.1:8000` 时运行：115 个通过（7.10）。
+- 手动变异检查（检查后已恢复文件）：`::` 的 `v6only` 改为 1，6 个测试失败；去掉 `setsockopt(IPV6_V6ONLY)`，2 个测试失败；不把 `model` 换成 `upstream_model`，2 个失败；不检查模型名，2 个失败；IPv6 地址不加方括号，Property 16 失败；流式回复不关闭连接，没有 `[DONE]` 的流式测试失败（客户端等到 10 秒超时）。
+- 手动以脚本方式运行 `fake_backend_server.py /x/model '$HOME' --max-model-len 4096 --no --port <端口>`：未知参数没有使它失败；stdout、stderr 各有一行带时间戳的日志；`/health` 返回 200，流式请求返回 SSE 数据块。
+
+### 设计决定（设计没有写明的细节）
+
+1. `Service.__init__` 绑定失败时抛出 `ServiceBindError`（`OSError` 的子类，与设计"失败时抛 OSError"一致）。`str()` 是完整的错误信息：`[llm-framework] 无法监听：HOST=<HOST>，PORT=<PORT>（原因：<strerror>）。`；`::` 读回 `IPV6_V6ONLY` 非 0 时，原因为 "`::` 不能同时接受 IPv4 连接"。任务 13.1 的 `app.main` 只需输出 `str(exc)`。`IPV6_V6ONLY` 只对 `::` 检查读回值（4.7 只规定这一种情况）；其他 IPv6 地址设为 1 后不读回。
+2. `_Server.server_bind` 不调用 `HTTPServer.server_bind`，因为后者调用 `socket.getfqdn()`，会做 DNS 反向解析（下载之前不访问网络；7.2）。`server_name` 直接设为绑定的地址。
+3. `serve_forever(poll_interval=0.1)`：标准库的默认值 0.5 秒是 `stop()` 的最长等待时间。0.1 秒与主线程的轮询间隔相同；测试中每次停止 Service 少等约 0.4 秒（7.3）。Fake_Backend 的 `start_in_thread()` 同样用 0.05 秒。
+4. 错误回复（`ErrorReply`）的字段：`type` 总是 `invalid_request_error`（按设计原文）；`param` 只在与 `model` 有关的错误中为 `"model"`，其他为 `null`。各错误的 `code`：411 `length_required`；400 `invalid_request_body`（不是 JSON 对象）、`invalid_model`（没有字符串 `model`）、`invalid_content_length`（`Content-Length` 不是非负整数，设计没有列出这种情况）；404 `model_not_found`（4.12，信息为 ``The model `<名称>` does not exist.``）、`not_found`（其他路径或方法）；502 `backend_unavailable`。
+5. 没有读取请求体的错误回复（411、`Content-Length` 无效、其他路径）带 `Connection: close` 并关闭连接。原因：HTTP/1.1 下没有读取的请求体会被当作下一个请求。
+6. "其他方法"：Handler 的 `__getattr__` 对全部 `do_<方法>` 返回 404 的处理函数，所以 PUT、DELETE 等返回 404，不是 `BaseHTTPRequestHandler` 默认的 501。HEAD 的回复不写回复体。
+7. Service 不输出逐个请求的访问日志（`log_message` 为空）。原因：`BaseHTTPRequestHandler` 的默认日志不以 `[llm-framework]` 开头，与 Error Handling 中"所有 Framework 消息以 `[llm-framework]` 开头"的约定不一致；需求也没有要求访问日志。
+8. 转发上游时不设超时（生成可能很久）。上游在发送响应头之前断开、或非流式回复体没有读完就断开时都返回 502（此时还没有向客户端发送响应头）。流式传输中上游或客户端断开时停止转发，并关闭上游连接。
+9. Fake_Backend 的流式回复用 chunked 传输（与 uvicorn 相同），所以测试经过 `http.client` 的 chunked 解码和 `read1()`。`argparse` 设 `allow_abbrev=False`，`BACKEND_ARGS` 中的缩写（例如 `--no`）不会被当作 Fake_Backend 自己的参数。
+10. 测试中的 `openai` 客户端用 `DefaultHttpx2Client(trust_env=False)`、`max_retries=0`、`timeout=10`：用户环境中的代理设置不影响回环请求（7.10）；502 不重试；Service 出错时测试在 10 秒内失败，不挂起。
+11. 设计"覆盖矩阵"列出的 `resolve_bind` 示例放在任务 10.9 的测试中（`test_resolve_bind`）。另加 `test_bind_sets_ipv6_v6only_explicitly`：本机 `net.ipv6.bindv6only` 为 0，不显式设置 `IPV6_V6ONLY` 时连接测试也能通过，只有记录 `setsockopt` 的调用才能发现这个问题。
+
+### 遗留问题
+
+- 无。

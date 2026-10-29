@@ -252,59 +252,59 @@
   - 确认全部测试通过；有问题时询问用户。
   - 按 Overview 中检查点的步骤记录和提交。
 
-- [ ] 10. Service 代理
-  - [ ] 10.1 实现 `llm_framework/service.py` 的纯函数
+- [x] 10. Service 代理
+  - [x] 10.1 实现 `llm_framework/service.py` 的纯函数
     - 实现 `BindPlan`、`resolve_bind`、`format_api_base_url`、`models_payload`、`ErrorReply`（OpenAI 格式的错误回复）和 `prepare_chat_request`。
     - `resolve_bind` 由 HOST 字面量决定地址族，不调用 `getaddrinfo`；`::` 及其等价写法得到 `v6only = 0`，其他 IPv6 地址得到 `v6only = 1`。
     - _Requirements: 4.1, 4.3, 4.5, 4.12, 4.14, 4.15_
     - 设计：Components and Interfaces 第 6 节；Data Models「Service 绑定计划」「Service 的请求和回复」
 
-  - [ ] 10.2 编写 Property 12 的属性测试（`tests/test_service.py`）
+  - [x] 10.2 编写 Property 12 的属性测试（`tests/test_service.py`）
     - **Property 12: 模型列表只含 MODEL_ID**
     - **Validates: Requirements 4.3**
     - 设计：Correctness Properties「Property 12」
 
-  - [ ] 10.3 编写 Property 13 的属性测试（`tests/test_service.py`）
+  - [x] 10.3 编写 Property 13 的属性测试（`tests/test_service.py`）
     - **Property 13: 请求模型名检查**
     - **Validates: Requirements 4.12**
     - 设计：Correctness Properties「Property 13」
 
-  - [ ] 10.4 编写 Property 16 的属性测试（`tests/test_service.py`）
+  - [x] 10.4 编写 Property 16 的属性测试（`tests/test_service.py`）
     - **Property 16: API_Base_URL 格式**
     - **Validates: Requirements 4.5**
     - 设计：Correctness Properties「Property 16」
 
-  - [ ] 10.5 实现 `Service` 的绑定和停止（`llm_framework/service.py`）
+  - [x] 10.5 实现 `Service` 的绑定和停止（`llm_framework/service.py`）
     - `ThreadingHTTPServer` 子类按 `BindPlan` 设置 `address_family`，用 `bind_and_activate=False` 构造；绑定前设置 `IPV6_V6ONLY` 并用 `getsockopt` 读回；`::` 读回非 0 时按 4.7 失败；`Service.__init__` 中完成绑定和监听，Ready 之前不调用 `serve_forever()`。
     - 绑定失败时抛出的错误含 `HOST`、`PORT` 的值和原因（`strerror`）。实现 `stop()`。
     - _Requirements: 4.1, 4.7, 4.14, 4.15_
     - 设计：Components and Interfaces 第 6 节「绑定」「4.7 的检测」
 
-  - [ ] 10.6 实现 `Service.start()` 和请求处理（`llm_framework/service.py`）
+  - [x] 10.6 实现 `Service.start()` 和请求处理（`llm_framework/service.py`）
     - `protocol_version = "HTTP/1.1"`。`GET /v1/models` 返回 `models_payload()`。`POST /v1/chat/completions` 按设计的 6 个步骤处理：411、400、404，转发到 `127.0.0.1:<upstream_port>`；`text/event-stream` 用 `read1()` 逐块写出并 `flush()`，带 `Connection: close`；上游无法连接或在发送响应头前断开时返回 502；客户端断开时关闭上游连接。其他路径返回 404。
     - _Requirements: 4.2, 4.3, 4.4, 4.12, 4.13_
     - 设计：Components and Interfaces 第 6 节「协议」「`POST /v1/chat/completions`」
 
-  - [ ] 10.7 实现 Fake_Backend 服务进程的 HTTP 部分（`tests/support/fake_backend_server.py`）
+  - [x] 10.7 实现 Fake_Backend 服务进程的 HTTP 部分（`tests/support/fake_backend_server.py`）
     - 只用标准库。`/health` 返回 200；`/v1/chat/completions` 返回固定回复 `fake-backend-reply` 的 ChatCompletion JSON，`stream` 为真时返回多个 SSE 数据块；`--no-done` 时流末尾不发 `data: [DONE]`（模拟 transformers serve）；启动时向 stdout 和 stderr 各写一行带时间戳的日志。
     - 用 `parse_known_args` 解析参数（未知参数不报错）。提供一个可以在测试线程中启动服务的函数，供任务 10.8 使用；作为脚本运行时监听 `--port` 指定的端口。
     - _Requirements: 4.4, 4.13, 7.4_
     - 设计：Testing Strategy「测试替身」「Fake_Backend」
 
-  - [ ] 10.8 编写 Service 请求处理的示例测试（`tests/test_service.py`）
+  - [x] 10.8 编写 Service 请求处理的示例测试（`tests/test_service.py`）
     - 在测试线程中启动 Fake_Backend 服务作为上游，用 `openai` 客户端访问 Service：`models.list()` 只有 `MODEL_ID`（4.2、4.3）；非流式请求读到 `fake-backend-reply`（4.4）；流式请求读完全部数据块，包括没有 `[DONE]` 的情况（4.13）；模型名不匹配时得到 `NotFoundError`，信息含请求的模型名（4.12）。
     - 400、411、502 和其他路径的 404 回复使用 OpenAI 错误格式。
     - _Requirements: 4.2, 4.3, 4.4, 4.12, 4.13_
     - 设计：Data Models「Service 的请求和回复」
 
-  - [ ] 10.9 编写 Service 绑定的示例测试（`tests/test_service.py`）
+  - [x] 10.9 编写 Service 绑定的示例测试（`tests/test_service.py`）
     - 用临时端口：`127.0.0.1` 拒绝发往 `::1` 的连接，`::1` 拒绝发往 `127.0.0.1` 的连接（4.1）；`0.0.0.0` 接受 `127.0.0.1`、拒绝 `::1`（4.14）；`::` 和 `0:0:0:0:0:0:0:0` 同时接受 `::1` 和 `127.0.0.1`（4.15）。
     - 4.7：端口已被占用（`EADDRINUSE`）、本机没有该地址（例如 `192.0.2.1`，`EADDRNOTAVAIL`）时失败，错误含 `HOST`、`PORT` 的值和原因；用 `monkeypatch` 模拟 `IPV6_V6ONLY` 读回非 0，检查 `::` 失败。
     - 测试环境需要 IPv6 回环地址 `::1`；没有时测试失败，不跳过（7.2）。
     - _Requirements: 4.1, 4.7, 4.14, 4.15_
     - 设计：Testing Strategy「IPv6 测试前提」；Data Models「Service 绑定计划」
 
-- [ ] 11. 检查点：Service
+- [x] 11. 检查点：Service
   - 确认全部测试通过；有问题时询问用户。
   - 按 Overview 中检查点的步骤记录和提交。
 
