@@ -24,7 +24,8 @@ from llm_framework.config import (
 
 # ---------------------------------------------------------------- 生成器
 
-_NO_NEWLINE = st.characters(blacklist_characters="\n")
+# 不含代理字符（Cs）：Env_File 按 UTF-8 解码，解码结果中不会有代理字符。
+_NO_NEWLINE = st.characters(blacklist_characters="\n", blacklist_categories=("Cs",))
 # 行内空白：不含换行，str.strip() 会去掉这些字符。
 _INLINE_SPACE = st.text(st.sampled_from([" ", "\t", "\r", "\x0b", "\x0c"]), max_size=3)
 _OTHER_KEYS = st.from_regex(r"[A-Za-z0-9_]{1,12}", fullmatch=True).filter(
@@ -46,7 +47,8 @@ def _value_and_rendering(draw):
         value = draw(_unquoted_values())
         return value, value
     quote = draw(st.sampled_from(['"', "'"]))
-    inner = draw(st.text(st.characters(blacklist_characters="\n" + quote), max_size=20))
+    inner = draw(st.text(st.characters(blacklist_characters="\n" + quote,
+                                       blacklist_categories=("Cs",)), max_size=20))
     return inner, quote + inner + quote
 
 
