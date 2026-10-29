@@ -124,74 +124,74 @@
   - 确认全部测试通过；有问题时询问用户。
   - 按 Overview 中检查点的步骤记录和提交。这是第一次提交，包括 `AGENTS.md` 和 `.kiro/specs/llm-execution-framework/`（任务 18.1 的测试读取其中的 `requirements.md`）。
 
-- [ ] 5. Backend_Adapter 与 Adapter_Registry
-  - [ ] 5.1 实现 `llm_framework/backends/base.py`
+- [x] 5. Backend_Adapter 与 Adapter_Registry
+  - [x] 5.1 实现 `llm_framework/backends/base.py`
     - 实现 `LaunchSpec`、`BackendAdapter` 协议、`BackendArgsError`、`split_backend_args`。`split_backend_args` 对为空的值（1.17 的定义）返回空列表，否则调用 `shlex.split(value, comments=False, posix=True)`；`ValueError` 转换为 `BackendArgsError`，信息含 `BACKEND_ARGS` 的值和原因。
     - _Requirements: 3.5, 3.6, 3.10_
     - 设计：Components and Interfaces 第 3 节
 
-  - [ ] 5.2 实现 `vllm_adapter.py` 和 `transformers_adapter.py`（`llm_framework/backends/`）
+  - [x] 5.2 实现 `vllm_adapter.py` 和 `transformers_adapter.py`（`llm_framework/backends/`）
     - 按设计第 3 节的表格实现 `name`、`requirements` 和 `launch_spec()`。可执行文件位于 `Path(sys.executable).parent`；`backend_args` 放在模型路径之后、Framework 自己的参数之前；Backend 只监听 `127.0.0.1`。
     - vllm 适配器实现 `gmu_default`：`backend_args` 中没有等于 `--gpu-memory-utilization` 或以 `--gpu-memory-utilization=` 开头的元素时，在模型路径之后、`backend_args` 之前加入 `--gpu-memory-utilization`、`0.7`。
     - 不导入 `vllm`、`transformers`、`torch`。
     - _Requirements: 3.1, 3.4, 3.5, 3.9, 3.12, 3.13_
     - 设计：Components and Interfaces 第 3 节；关键设计决定 8
 
-  - [ ] 5.3 编写 Property 11 的属性测试（`tests/test_backend_args.py`）
+  - [x] 5.3 编写 Property 11 的属性测试（`tests/test_backend_args.py`）
     - **Property 11: BACKEND_ARGS 往返**
     - **Validates: Requirements 3.5, 3.6**
     - 注意：Property 11 写于 3.12 之前。对 vllm 适配器，L 段紧跟在模型路径和 `gmu_default`（L 中没有显存参数时是 `--gpu-memory-utilization`、`0.7`）之后，不是紧跟在模型路径之后。测试按 3.12 检查，并在 `docs/plan/progress.md` 记录这个差异。
     - 设计：Correctness Properties「Property 11」「Property 15」
 
-  - [ ] 5.4 编写 Property 15 的属性测试（`tests/test_backend_args.py`）
+  - [x] 5.4 编写 Property 15 的属性测试（`tests/test_backend_args.py`）
     - **Property 15: vllm 默认显存参数与 BACKEND_ARGS 顺序**
     - **Validates: Requirements 3.12, 3.13**
     - 生成的 L 要包括含 `--gpu-memory-utilization` 和 `--gpu-memory-utilization=<值>` 的列表。
     - 设计：Correctness Properties「Property 15」
 
-  - [ ] 5.5 编写 `split_backend_args` 和显存参数的示例测试（`tests/test_backend_args.py`）
+  - [x] 5.5 编写 `split_backend_args` 和显存参数的示例测试（`tests/test_backend_args.py`）
     - 引号没有闭合、末尾是单个反斜杠时，错误含 `BACKEND_ARGS` 的值和原因（3.10）；只含空白时返回空列表；`$HOME`、`*`、`$(date)` 原样保留（3.5）。
     - `--gpu-memory-utilization=0.5` 不产生默认参数（3.13）；下划线写法 `--gpu_memory_utilization 0.5` 仍产生默认参数，并且用户的参数排在默认参数之后（3.12；设计"发现的需求问题"第 12 条）。
     - _Requirements: 3.5, 3.10, 3.12, 3.13_
     - 设计：Components and Interfaces 第 3 节
 
-  - [ ] 5.6 实现 `llm_framework/registry.py`
+  - [x] 5.6 实现 `llm_framework/registry.py`
     - 实现 `AdapterRegistry`（`register`、`get`、`names`）、`DuplicateAdapterError`、`UnknownBackendError` 和 `DEFAULT_REGISTRY`。`DEFAULT_REGISTRY` 只登记 vllm 和 transformers 两个适配器。只导入标准库。
     - _Requirements: 3.1, 3.2, 3.3, 3.8, 3.11_
     - 设计：Components and Interfaces 第 3 节
 
-  - [ ] 5.7 编写 Property 10 的属性测试（`tests/test_registry.py`）
+  - [x] 5.7 编写 Property 10 的属性测试（`tests/test_registry.py`）
     - **Property 10: 登记表行为与字典模型一致**
     - **Validates: Requirements 3.2, 3.3, 3.8, 3.11**
     - 设计：Correctness Properties「Property 10」
 
-  - [ ] 5.8 编写 Adapter_Registry 的示例测试（`tests/test_registry.py`）
+  - [x] 5.8 编写 Adapter_Registry 的示例测试（`tests/test_registry.py`）
     - `DEFAULT_REGISTRY.names()` 恰好是 `["transformers", "vllm"]`，两个名称分别对应 vllm 和 transformers 适配器（3.1）。
     - _Requirements: 3.1_
     - 设计：Components and Interfaces 第 3 节
 
-  - [ ] 5.9 编写两个生产适配器的示例测试（`tests/test_adapters.py`）
+  - [x] 5.9 编写两个生产适配器的示例测试（`tests/test_adapters.py`）
     - 3.4：`argv` 使用传入的本地模型目录；vllm 带 `--served-model-name <MODEL_ID>`，`upstream_model` 等于 `MODEL_ID`；transformers 的 `upstream_model` 等于 `str(model_dir)`；两者都带 `--host 127.0.0.1` 和内部端口，并且这些参数排在 `backend_args` 之后。
     - 3.9：在子进程中导入 `llm_framework.registry` 并调用两个适配器的 `launch_spec()`，然后检查 `sys.modules` 中没有 `vllm`、`transformers`、`torch`。
     - _Requirements: 3.4, 3.9_
     - 设计：Components and Interfaces 第 3 节
 
-- [ ] 6. install_info
-  - [ ] 6.1 实现 `llm_framework/install_info.py`
+- [x] 6. install_info
+  - [x] 6.1 实现 `llm_framework/install_info.py`
     - 实现 `CORE_REQUIREMENTS = ("huggingface_hub==2.3.0",)` 和 `main(env_file, registry)`，并支持 `python -m llm_framework.install_info`。
     - 成功时向 stdout 输出：第 1 行是 `BACKEND` 的生效值，之后每行一个依赖（先 `CORE_REQUIREMENTS`，后适配器的 `requirements`），退出码 0。失败时向 stderr 输出与 Framework 相同的错误，退出码 1。
     - 只导入标准库；不输出 `HF_TOKEN`；不访问网络。
     - _Requirements: 1.9, 3.3, 5.2, 5.6_
     - 设计：Components and Interfaces 第 4 节
 
-  - [ ] 6.2 编写 install_info 的测试（`tests/test_install_info.py`）
+  - [x] 6.2 编写 install_info 的测试（`tests/test_install_info.py`）
     - 输出格式正确；进程环境变量中的 `BACKEND` 覆盖 Env_File 的值（1.9）；`BACKEND` 为空或未登记时退出码为 1，stderr 含名称、值和全部已登记名称（1.10、3.3）；输出不含 `HF_TOKEN` 的值。
     - 在子进程中导入 `llm_framework.install_info` 后，`sys.modules` 中只有标准库模块（`sys.stdlib_module_names`）和 `llm_framework` 的模块。原因：`start.sh` 第 (4) 步在安装依赖之前运行它（5.2、3.9）。
     - 测试只用临时 Env_File（`main(env_file=...)`），不读取项目根目录的 `.env`（7.10）。
     - _Requirements: 1.9, 1.10, 3.3, 3.9, 5.2, 5.6_
     - 设计：Components and Interfaces 第 4 节
 
-- [ ] 7. 检查点：适配层与 install_info
+- [x] 7. 检查点：适配层与 install_info
   - 确认全部测试通过；有问题时询问用户。
   - 按 Overview 中检查点的步骤记录和提交。
 
