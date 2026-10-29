@@ -1,0 +1,5 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = ["integration: 需要 NVIDIA GPU、网络和真实模型"]
+addopts = "-m 'not integration'"
