@@ -195,60 +195,60 @@
   - 确认全部测试通过；有问题时询问用户。
   - 按 Overview 中检查点的步骤记录和提交。
 
-- [ ] 8. Model_Downloader
-  - [ ] 8.1 实现 `llm_framework/downloader.py` 的纯函数
+- [x] 8. Model_Downloader
+  - [x] 8.1 实现 `llm_framework/downloader.py` 的纯函数
     - 实现 `DEFAULT_ENDPOINT`、`HUB_TIMEOUT_S`、`WEIGHT_EXTENSIONS`、`hub_address`、`select_download_set`、`FailureKind`、`classify_failure`、`uses_complete_copy`、`failure_message`。
     - `classify_failure` 只看异常类型和 HTTP 状态码，不看错误信息文本（AGENTS.md 第 5 节）。`huggingface_hub` 只在函数内导入。
     - _Requirements: 2.4, 2.5, 2.6, 2.8, 2.9, 2.10, 2.11, 2.12_
     - 设计：Components and Interfaces 第 5 节「`select_download_set`」「`classify_failure`」；关键设计决定 6
 
-  - [ ] 8.2 编写 Property 7 的属性测试（`tests/test_download_set.py`）
+  - [x] 8.2 编写 Property 7 的属性测试（`tests/test_download_set.py`）
     - **Property 7: Download_Set 选择规则**
     - **Validates: Requirements 2.5, 2.6**
     - 设计：Correctness Properties「Property 7」
 
-  - [ ] 8.3 编写 Property 8 的属性测试（`tests/test_downloader.py`）
+  - [x] 8.3 编写 Property 8 的属性测试（`tests/test_downloader.py`）
     - **Property 8: 按状态码分类，HTTP 错误不回退**
     - **Validates: Requirements 2.8, 2.9, 2.12**
     - 设计：Correctness Properties「Property 8」
 
-  - [ ] 8.4 实现 Complete_Copy 记录（`llm_framework/downloader.py`）
+  - [x] 8.4 实现 Complete_Copy 记录（`llm_framework/downloader.py`）
     - 实现 `CompleteCopy`、`write_complete_copy`（先写临时文件，再 `os.replace`）和 `find_complete_copy`。记录路径和格式按 Data Models「Complete_Copy 记录」；无法解析的记录被忽略。
     - _Requirements: 2.10, 2.15_
     - 设计：Components and Interfaces 第 5 节「Complete_Copy 记录」；Data Models
 
-  - [ ] 8.5 编写 Property 9 的属性测试（`tests/test_downloader.py`）
+  - [x] 8.5 编写 Property 9 的属性测试（`tests/test_downloader.py`）
     - **Property 9: Complete_Copy 选择**
     - **Validates: Requirements 2.10, 2.15**
     - 设计：Correctness Properties「Property 9」
 
-  - [ ] 8.6 实现 `ensure_model`（`llm_framework/downloader.py`）
+  - [x] 8.6 实现 `ensure_model`（`llm_framework/downloader.py`）
     - 导入 `huggingface_hub` 之前设置 `HF_HOME` 和 `HF_ENDPOINT` 环境变量；`HF_TOKEN` 不为空时传入该字符串，为空时传入 `token=False`；所有调用显式传入 `endpoint=` 和 `cache_dir=`；Model_Cache 路径是绝对路径。
     - 流程按设计中的流程图：`model_info(files_metadata=True, timeout=timeout_s)` → `select_download_set` → 输出要下载的文件数和总大小 → 逐个 `hf_hub_download(revision=<commit 哈希>)` 并输出累计进度 → 检查每个文件存在且大小正确 → 写 Complete_Copy 记录 → 返回 snapshot 目录。
     - 无法连接时用 `find_complete_copy` 回退并输出警告；其他失败抛出带错误信息的异常，由 `app.main`（任务 13.1）输出并以 1 退出。失败时不删除任何文件。
     - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.7, 2.8, 2.9, 2.10, 2.11, 2.12, 2.13, 2.14, 2.15_
     - 设计：Components and Interfaces 第 5 节「准备环境」「`ensure_model` 的流程」；Error Handling
 
-  - [ ] 8.7 实现 HF_Hub 测试替身（`tests/support/fake_hub.py`）
+  - [x] 8.7 实现 HF_Hub 测试替身（`tests/support/fake_hub.py`）
     - 按设计「测试替身」实现：在测试进程的线程中运行，监听 `127.0.0.1:<随机端口>`；提供 `GET /api/models/{repo_id}` 和 `HEAD`、`GET /{repo_id}/resolve/{revision}/{path}`（支持 `Range`）；支持错误状态码模式（可以在 `X-Error-Message` 中回显 `authorization` 头）、单个文件出错模式和接受连接但不响应的模式；记录每个请求的方法、路径和请求头。
     - 先阅读 `.venv-test` 中 `huggingface_hub` 2.3.0 的源代码，确认替身返回的响应头满足普通 HTTP 下载的要求，不返回 Xet 相关的响应头。
     - _Requirements: 7.5_
     - 设计：Testing Strategy「测试替身」
 
-  - [ ] 8.8 编写 7.5 列出的 7 个下载场景的测试（`tests/test_downloader.py`）
+  - [x] 8.8 编写 7.5 列出的 7 个下载场景的测试（`tests/test_downloader.py`）
     - 每个场景一个测试：下载成功（2.1）；Model_Cache 中已有部分文件，包括 `.incomplete` 残留和内容已变化的文件，只请求缺少的文件（2.2）；401（2.8）；403（2.8）；404（2.9）；无法连接且有 Complete_Copy（2.10）；无法连接且没有 Complete_Copy（2.11）。
     - 401、403、404 的测试预先放入 Complete_Copy，检查仍然失败。无法连接用已关闭的端口；警告和错误信息含替身地址。
     - _Requirements: 2.1, 2.2, 2.8, 2.9, 2.10, 2.11, 7.5_
     - 设计：Testing Strategy「覆盖矩阵」
 
-  - [ ] 8.9 编写其他下载行为的示例测试（`tests/test_downloader.py`）
+  - [x] 8.9 编写其他下载行为的示例测试（`tests/test_downloader.py`）
     - 2.3：`HF_TOKEN` 不为空时，替身收到的每个请求都带 `authorization` 头。2.13：`HF_TOKEN` 为空时不带 `authorization` 头，即使 `HF_HOME` 下保存了 token 文件。2.4：全部请求发往 `HF_ENDPOINT`。2.7：输出含已下载量和总量。
     - 2.12：替身返回 500 时失败并输出错误原文；Model_Cache 没有写权限时失败。2.14：某个文件出错时，已完整下载的文件仍在 Model_Cache 中。
     - 2.10：替身接受连接但不响应时，用较短的 `timeout_s`（例如 0.5 秒）判定为无法连接。2.11：`HF_ENDPOINT` 为空时 `hub_address()` 返回 `https://huggingface.co`（只测函数，不访问外网）。
     - _Requirements: 2.3, 2.4, 2.7, 2.10, 2.11, 2.12, 2.13, 2.14_
     - 设计：Testing Strategy「覆盖矩阵」；Error Handling「补充说明」
 
-- [ ] 9. 检查点：Model_Downloader
+- [x] 9. 检查点：Model_Downloader
   - 确认全部测试通过；有问题时询问用户。
   - 按 Overview 中检查点的步骤记录和提交。
 

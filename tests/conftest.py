@@ -30,6 +30,9 @@ for _key in list(os.environ):
 # 会话临时目录作为 HF_HOME。测试不读写用户真实的 Model_Cache（7.11）。
 SESSION_HF_HOME = tempfile.mkdtemp(prefix="llm-framework-test-hf-home-")
 os.environ["HF_HOME"] = SESSION_HF_HOME
+# 与 downloader.ensure_model 在导入 huggingface_hub 之前设置的值相同。不设置时，
+# 测试进程中的 huggingface_hub 会请求 https://huggingface.co/api/agent-harnesses（7.2）。
+os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
 
 # 净化之后的环境变量。child_env() 从它构造子进程的环境变量。
 SANITIZED_ENVIRON = dict(os.environ)

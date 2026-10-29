@@ -77,3 +77,42 @@ spec：`.kiro/specs/llm-execution-framework/`（requirements.md、design.md、ta
 ### 遗留问题
 
 - 无。
+
+## 检查点 9：Model_Downloader（任务 8 至 9）
+
+### 改动
+
+- 任务 8.1、8.4、8.6：`llm_framework/downloader.py`。纯函数 `hub_address`、`select_download_set`、`FailureKind`、`classify_failure`、`uses_complete_copy`、`failure_message`；Complete_Copy 记录 `CompleteCopy`、`write_complete_copy`、`find_complete_copy`；`ensure_model` 和异常 `DownloadError`。`huggingface_hub` 和 `httpx2` 只在函数内导入。
+- 任务 8.2：`tests/test_download_set.py`（Property 7）。
+- 任务 8.3、8.5、8.8、8.9：`tests/test_downloader.py`（Property 8、9，7.5 的 7 个下载场景，2.3、2.4、2.7、2.10 超时、2.11 `hub_address`、2.12、2.13、2.14 的示例测试）。
+- 任务 8.7：`tests/support/fake_hub.py`（HF_Hub 替身）。
+- `tests/conftest.py`：净化环境变量后设置 `HF_HUB_DISABLE_TELEMETRY=1`（原因见下面"设计决定"第 1 条）。
+
+### 验证
+
+- `.venv-test/bin/pytest`：75 个测试全部通过，0 个跳过，pytest 报告 3.89 秒（墙钟 4.08 秒）。本阶段新增 21 个：`test_download_set.py` 1 个、`test_downloader.py` 20 个。
+- 在进程环境变量中设置 `HF_TOKEN`、`MODEL_ID`（空）、`BACKEND=x`、`BACKEND_ARGS='"'`、`PORT=abc`、`HOST=localhost`、`HF_ENDPOINT=http://example.com`、`HF_HUB_DISABLE_TELEMETRY=0` 后运行：75 个通过。用 `--hypothesis-seed` 1 至 3 各运行一次：每次 75 个通过。
+- 手动变异检查（检查后已恢复文件）：去掉 `HF_HUB_DISABLE_TELEMETRY`，2.3 的测试失败；`HF_TOKEN` 为空时传 `token=None`，2.13 的测试失败；`classify_failure` 不看 `__cause__`，Property 8 失败；`uses_complete_copy` 总是返回真，5 个测试失败；`find_complete_copy` 不检查大小，或不检查 `repo_id`，Property 9 失败。
+
+### 设计决定（设计没有写明的细节）
+
+1. 关闭 huggingface_hub 的 agent 统计请求。阅读 `.venv-test` 中 huggingface_hub 2.3.0 的源代码发现：第一次构造请求头时，`utils/_detect_agent.py` 会不带 token 请求 `<constants.ENDPOINT>/api/agent-harnesses`（user-agent 统计，每天一次，结果缓存在 `HF_HOME/.agent_harnesses.json`）。生产中这是一个发往 `HF_ENDPOINT`、不带 token 的额外请求（与 2.3 冲突）；在测试进程中它发往 `https://huggingface.co`（与 7.2 冲突，conftest 的网络守卫报告了这次连接）。处理：`ensure_model` 在导入 huggingface_hub 之前设置 `HF_HUB_DISABLE_TELEMETRY=1`；conftest 在净化环境变量后设置同一个值。这个变量只关闭 user-agent 中的统计内容，不改变下载行为，用户看不到区别。它也会被 Backend_Process 继承（Backend 运行时设置 `HF_HUB_OFFLINE=1`，不访问 HF_Hub）。
+2. 2.3 和 2.13 的测试在新进程中运行 `ensure_model`（删除 `HF_HUB_DISABLE_TELEMETRY`）。原因：测试进程的 huggingface_hub 在 conftest 之后就已导入，模块常量（`ENDPOINT`、`HF_TOKEN_PATH`、`HF_HUB_DISABLE_TELEMETRY`）已固定；只有新进程才与生产相同，在 `ensure_model` 设置环境变量之后导入库，所以能检查到上面的额外请求，库也会从这个测试的 `HF_HOME/token` 读取保存的 token。
+3. `classify_failure` 沿 `__cause__` 链查找第一个 `HfHubHTTPError`（按状态码分类）或 `httpx2.TransportError`、`OfflineModeIsEnabled`（无法连接）；都没有时为 `OTHER`。原因：`hf_hub_download` 的 HEAD 请求失败且本地没有文件时，库把 403、5xx 和连接错误包装为 `LocalEntryNotFoundError` 再用 `raise ... from` 抛出。仍然只看类型和状态码（AGENTS.md 第 5 节）。`__context__` 不看，因为它可能是处理其他异常时偶然存在的异常。
+4. `failure_message` 的"错误原文"（`OTHER` 和无法连接时）包括 `__cause__` 链中每个异常的 `类型名: 信息`，所以被包装的服务器错误信息也会输出（2.12）。错误信息格式：
+   - 2.8：`[llm-framework] 下载失败：HF_Hub 拒绝访问模型 <MODEL_ID>（HTTP <状态码>）。请检查：` 加三行编号的检查提示。
+   - 2.9：`[llm-framework] 下载失败：HF_Hub 上找不到模型仓库：<MODEL_ID>（HTTP 404）。`
+   - 2.11：`[llm-framework] 下载失败：无法连接 HF_Hub：<地址>。Model_Cache 中没有 <MODEL_ID> 的完整副本。（<错误原文>）`
+   - 2.12：`[llm-framework] 下载失败：<错误原文>`
+   - 2.10 的警告（stderr）：`[llm-framework] 警告：无法连接 HF_Hub：<地址>。使用 Model_Cache 中已有的副本（版本 <commit 哈希>）：<snapshot 目录>`
+5. `ensure_model` 失败时抛出 `DownloadError`，`str()` 是上面的完整错误信息，`__cause__` 是原始异常。任务 13.1 的 `app.main` 捕获它、输出并返回 1。
+6. `HF_ENDPOINT`、`HF_HOME` 的值用于 URL 和路径之前去掉两端空白（只有进程环境变量的值可能带空白，Env_File 的值已按 1.8 去掉）。`HF_TOKEN` 按第 1 阶段的决定原样使用。
+7. 下载进度：开始前输出 `[llm-framework] 下载计划：<MODEL_ID>（版本 <commit 哈希>），需要下载 N 个文件，共 <大小>。`，每个文件完成后输出 `[llm-framework] 下载进度：i/N 个文件，<已下载> / <总量>`。N 和总量只计算该版本 snapshot 目录中还没有的文件（已有的文件不发请求）。大小用十进制单位：小于 1000 字节写 `N B`，否则写两位小数的 KB、MB 或 GB。`model_info` 没有给出大小的文件按 0 计算。
+8. `hf_hub_download` 的 `etag_timeout` 传 `timeout_s`（生产中为 10 秒，与库的默认值相同），所以测试中较短的 `timeout_s` 也用于文件的 HEAD 请求。
+9. `find_complete_copy` 忽略无法解析的记录：JSON 无效，缺少 `repo_id`、`revision`、`completed_at_ns`、`files`，或类型不对。不检查 `format` 字段。
+10. 与设计描述的差异：设计说 ".incomplete 文件由库续传"。huggingface_hub 2.3.0 实际把每次下载写入 `<etag>.<随机 8 位>.incomplete`，失败时删除这个临时文件，不续传；已有的 `<etag>.incomplete` 残留被忽略，文件重新完整下载。2.2 仍然满足（只有不完整部分的文件算缺少的文件，会被重新下载）；2.14 也满足（已经完整的文件在临时文件改名之后才出现在 Model_Cache 中，失败时不会被删除）。
+11. HF_Hub 替身的"单个文件出错"模式（`file_errors`）只对 GET 返回错误状态码，HEAD 正常。原因：HEAD 返回 5xx 时，库会用退避重试（约 23 秒），超出 7.3 的时间预算；GET 的错误状态码（除 408、429）不重试。替身的 HEAD 不返回重定向和任何 Xet 响应头，所以库用普通 HTTP 从替身下载。
+
+### 遗留问题
+
+- 无。
