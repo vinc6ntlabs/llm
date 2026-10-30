@@ -15,6 +15,7 @@ import hashlib
 import json
 import re
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
 
@@ -40,8 +41,12 @@ class FakeHub:
         self.file_errors: dict[str, int] = {}
         # 为真时接受连接，但不发送任何响应，直到 stop()。
         self.hang = False
+        # GET 这些文件时不发送任何响应，直到 stop() 或 reset()；HEAD 正常（2.14：下载中途中断）。
+        self.hang_files: set[str] = set()
         # 每个请求的 (方法, 路径, 小写名称的请求头)。
         self.requests: list[tuple[str, str, dict[str, str]]] = []
+        # 每个请求到达时的 time.monotonic()，与 requests 一一对应（1.14：输出早于第一个请求）。
+        self.request_times: list[float] = []
         self._release = threading.Event()
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), self._handler_class())
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
@@ -69,7 +74,9 @@ class FakeHub:
         self.echo_authorization = False
         self.file_errors.clear()
         self.hang = False
+        self.hang_files.clear()
         self.requests.clear()
+        self.request_times.clear()
 
     def add_repo(self, repo_id: str, sha: str, files: dict[str, bytes]) -> None:
         self.repos[repo_id] = {"sha": sha, "files": dict(files)}
@@ -95,6 +102,7 @@ class FakeHub:
 
             def _handle(self, send_body):
                 path = urlsplit(self.path).path
+                hub.request_times.append(time.monotonic())
                 hub.requests.append((self.command, path,
                                      {k.lower(): v for k, v in self.headers.items()}))
                 if hub.hang:
@@ -144,6 +152,10 @@ class FakeHub:
                 content = repo["files"].get(file_path)
                 if content is None:
                     self._send_error(404, "Entry not found", send_body, "EntryNotFound")
+                    return
+                if send_body and file_path in hub.hang_files:
+                    hub._release.wait()
+                    self.close_connection = True
                     return
                 if send_body and file_path in hub.file_errors:
                     self._send_error(hub.file_errors[file_path], f"fake-hub-file-error {file_path}", True)

@@ -9,15 +9,20 @@ import hashlib
 import ipaddress
 import os
 import shutil
+import signal
 import socket
+import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 import pytest
 
-# config.py 只导入标准库，在这里导入它不会提前导入 huggingface_hub。
+# config.py、process_tree.py 只导入标准库，在这里导入它们不会提前导入 huggingface_hub。
 from llm_framework.config import CONFIG_KEYS, PROJECT_ROOT
+from llm_framework.process_tree import (live_descendants, reap_zombie_children,
+                                        set_child_subreaper, signal_pids)
 
 # 净化之前的原始环境变量。任务 20.1 的集成测试用它启动真实的 start.sh。
 ORIGINAL_ENVIRON = dict(os.environ)
@@ -84,12 +89,63 @@ def _file_state(path: Path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def kill_process_tree(proc: subprocess.Popen, timeout_s: float = 5.0) -> None:
+    """用 SIGKILL 结束 proc 和它的全部后代进程，并等待它们结束（7.12）。
+
+    启动子进程的 fixture 在结束时调用。必须在 proc 结束之前取得后代进程：
+    proc 结束后，它的后代进程被 pytest 进程收养，不再是 proc 的后代。
+    """
+    deadline = time.monotonic() + timeout_s
+    pids = live_descendants(proc.pid)
+    if proc.poll() is None:
+        signal_pids(pids | {proc.pid}, signal.SIGKILL)
+    proc.wait(timeout_s)
+    # pytest 是子进程收养者，所以这些进程在结束之前一直是 pytest 的后代。
+    while pids & live_descendants(os.getpid()) and time.monotonic() < deadline:
+        signal_pids(pids, signal.SIGKILL)
+        time.sleep(0.05)
+    # 被 pytest 收养的进程结束后是 pytest 的僵尸子进程。只回收这些 PID，
+    # 以免使其他 Popen 对象得不到真实的退出状态。
+    for pid in pids:
+        try:
+            os.waitpid(pid, os.WNOHANG)
+        except ChildProcessError:
+            pass
+
+
 def pytest_sessionstart(session):
+    # 成为子进程收养者：测试启动的进程的后代即使脱离父进程，也仍是 pytest 的后代，
+    # 会话结束时能被找到并结束（7.12）。
+    set_child_subreaper()
     session.config._llm_protected_state = {
         path: _file_state(path) for path in PROTECTED_FILES}
 
 
+def _finish_descendants(session) -> None:
+    """结束剩余的后代进程；仍有存活进程时使会话失败（7.12）。"""
+    me = os.getpid()
+    leftover = live_descendants(me)
+    if not leftover:
+        return
+    sys.stderr.write(
+        "\n测试会话结束时仍有后代进程在运行，用 SIGKILL 结束：PID "
+        + ", ".join(map(str, sorted(leftover))) + "\n")
+    deadline = time.monotonic() + 5.0
+    while time.monotonic() < deadline:
+        signal_pids(live_descendants(me), signal.SIGKILL)
+        reap_zombie_children(exclude=0)
+        if not live_descendants(me):
+            return
+        time.sleep(0.05)
+    survivors = live_descendants(me)
+    sys.stderr.write(
+        "\nSIGKILL 之后仍有后代进程在运行（7.12）：PID "
+        + ", ".join(map(str, sorted(survivors))) + "\n")
+    session.exitstatus = pytest.ExitCode.TESTS_FAILED
+
+
 def pytest_sessionfinish(session, exitstatus):
+    _finish_descendants(session)
     shutil.rmtree(SESSION_HF_HOME, ignore_errors=True)
     before = getattr(session.config, "_llm_protected_state", {})
     changed = [str(path) for path, state in before.items()

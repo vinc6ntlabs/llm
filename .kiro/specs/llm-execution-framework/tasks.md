@@ -308,24 +308,24 @@
   - 确认全部测试通过；有问题时询问用户。
   - 按 Overview 中检查点的步骤记录和提交。
 
-- [ ] 12. 进程管理
-  - [ ] 12.1 实现 `llm_framework/process_tree.py`
+- [x] 12. 进程管理
+  - [x] 12.1 实现 `llm_framework/process_tree.py`
     - 实现 `set_child_subreaper`（`ctypes` 调用 `prctl(36, 1)`）、`live_descendants`（读取 `/proc/*/stat`，不计僵尸进程）、`signal_pids`（忽略 `ProcessLookupError`）和 `reap_zombie_children`。
     - _Requirements: 4.10, 4.11_
     - 设计：Components and Interfaces 第 7 节；Architecture「进程模型」
 
-  - [ ] 12.2 在 `tests/conftest.py` 中加入进程清理
+  - [x] 12.2 在 `tests/conftest.py` 中加入进程清理
     - 会话开始时调用 `set_child_subreaper()`；提供一个在 fixture 结束时结束整个进程树的辅助函数；会话结束钩子结束剩余的后代进程，在仍有存活进程时使会话失败。
     - _Requirements: 7.12_
     - 设计：Testing Strategy「隔离」
 
-  - [ ] 12.3 编写进程树的测试（`tests/test_process_tree.py`）
+  - [x] 12.3 编写进程树的测试（`tests/test_process_tree.py`）
     - 在一个子进程中运行检查（避免 `waitpid` 影响 pytest 进程的其他子进程）：成为子进程收养者后，双重 fork 加 `setsid` 产生的孤儿进程能被 `live_descendants` 找到；`signal_pids` 结束它们；`reap_zombie_children` 回收僵尸；之后 `live_descendants` 为空。
     - docstring 说明原因：Backend 的子进程脱离进程组后，Framework 仍要找到并结束它们，否则遗留进程会继续占用 GPU 显存和端口。
     - _Requirements: 4.10, 4.11_
     - 设计：Architecture「进程模型」
 
-  - [ ] 12.4 实现 `llm_framework/supervisor.py` 的启动和 Ready 检测
+  - [x] 12.4 实现 `llm_framework/supervisor.py` 的启动和 Ready 检测
     - 实现 `Timeouts`（默认 20 秒和 30 秒）和 `StopFlag`（信号处理函数只记录信号编号和 `time.monotonic()`，不用锁）。
     - 实现取得内部端口的辅助函数（绑定 `("127.0.0.1", 0)` 后关闭）。设计中的 `Supervisor.__init__` 没有内部端口参数：`app.main` 把同一个端口传给 `launch_spec()` 和 `Supervisor`，实现时增加这个参数，并在 `docs/plan/progress.md` 记录。
     - Backend 的环境变量按 Data Models「Backend_Process 的环境变量」；`Popen(..., stdin=DEVNULL, start_new_session=True)`，不重定向 stdout 和 stderr；可执行文件不存在时输出路径并提示运行 `./start.sh`，返回 1。
@@ -333,37 +333,37 @@
     - _Requirements: 3.4, 4.5, 4.6_
     - 设计：Components and Interfaces 第 7 节；Data Models「Backend_Process 的环境变量」「Timeouts」
 
-  - [ ] 12.5 实现 `Supervisor` 的退出检测和停止流程（`llm_framework/supervisor.py`）
+  - [x] 12.5 实现 `Supervisor` 的退出检测和停止流程（`llm_framework/supervisor.py`）
     - Backend_Process 提前退出时输出退出状态（`退出码 N` 或信号名称），按停止流程结束剩余进程，在 `exit_deadline_s` 内返回 1。
     - 停止流程按设计的 5 个步骤：SIGTERM → 每 0.1 秒检查 `live_descendants` 直到 `stop_grace_s` → 对剩余进程发 SIGKILL → 等到 `exit_deadline_s` 并回收僵尸 → 停止 Service。收到信号时返回 0；到 `exit_deadline_s` 仍有进程时输出警告和 PID（设计"发现的需求问题"第 10 条）。
     - _Requirements: 4.8, 4.9, 4.10, 4.11_
     - 设计：Components and Interfaces 第 7 节「停止流程」；Architecture「运行状态」
 
-  - [ ] 12.6 实现 Fake_Backend 适配器和行为参数
+  - [x] 12.6 实现 Fake_Backend 适配器和行为参数
     - `tests/support/fake_backend.py`：`name = "fake"`，`requirements = ()`，`argv = [sys.executable, <fake_backend_server.py 路径>, model_dir, *backend_args, "--port", port]`，`upstream_model = model_id`。
     - 在 `tests/support/fake_backend_server.py` 中加入行为参数：`--ready-delay S`、`--exit-after S --exit-code N`、`--kill-self SIG`、`--ignore-sigterm`、`--spawn-child`、`--spawn-orphan`、`--record PATH`（写入 argv、部分环境变量、PID、子进程 PID 和变为健康的时间）。
     - _Requirements: 7.4_
     - 设计：Testing Strategy「测试替身」「Fake_Backend」
 
-- [ ] 13. `app.main` 启动编排与端到端测试
-  - [ ] 13.1 实现 `llm_framework/app.py` 和 `llm_framework/__main__.py`
+- [x] 13. `app.main` 启动编排与端到端测试
+  - [x] 13.1 实现 `llm_framework/app.py` 和 `llm_framework/__main__.py`
     - `main(env_file, timeouts, registry)` 按设计第 8 节的 8 个步骤执行：信号处理和子进程收养者 → `load_config` → `redact.install` 并输出 8 行生效配置 → `registry.get` → `split_backend_args` → `Service(HOST, PORT, MODEL_ID)` → 在线程中运行 `ensure_model`，主线程每 0.1 秒检查信号（收到信号时刷新输出流后 `os._exit(0)`）→ `launch_spec` 和 `Supervisor.run`。
     - 第 2 至 6 步不访问网络；每一步之后检查信号标志，收到信号时返回 0。错误输出后返回 1。Framework 自身的每条消息写出后立即 `flush()`。
     - `__main__.py` 只有 `sys.exit(main())`。
     - _Requirements: 1.10, 1.11, 1.14, 1.15, 1.18, 1.19, 2.1, 3.2, 3.3, 3.4, 3.10, 4.5, 4.7, 4.9_
     - 设计：Components and Interfaces 第 8 节；Architecture「启动顺序」
 
-  - [ ] 13.2 实现测试入口 `tests/support/run_framework.py`
+  - [x] 13.2 实现测试入口 `tests/support/run_framework.py`
     - 把项目根目录加入 `sys.path`，在 `DEFAULT_REGISTRY` 中登记 `fake` 和第二个 Fake 适配器（例如 `fake-alt`，固定回复不同，供 3.7 使用），然后 `sys.exit(app.main(env_file=<参数>, timeouts=Timeouts(stop_grace_s=1.0, exit_deadline_s=3.0)))`。
     - _Requirements: 3.7, 3.8, 7.4_
     - 设计：关键设计决定 4、5；Testing Strategy「测试入口」
 
-  - [ ] 13.3 编写 7.4 的主流程端到端测试（`tests/test_framework_e2e.py`）
+  - [x] 13.3 编写 7.4 的主流程端到端测试（`tests/test_framework_e2e.py`）
     - 用 HF_Hub 替身提供一个小模型仓库，`BACKEND=fake` 启动 `run_framework.py`：等到 Ready 行；`GET /v1/models` 含 `MODEL_ID`；`POST /v1/chat/completions` 的 `choices[0].message.content` 等于 `fake-backend-reply`；发送 SIGTERM 后 Framework 以 0 退出，Fake_Backend 启动的全部进程都已结束。
     - _Requirements: 7.4, 2.1, 3.2, 3.8, 4.1, 4.2, 4.3, 4.4, 4.9, 4.11_
     - 设计：Testing Strategy「测试替身」
 
-  - [ ] 13.4 编写启动前检查和输出的端到端测试（`tests/test_framework_e2e.py`）
+  - [x] 13.4 编写启动前检查和输出的端到端测试（`tests/test_framework_e2e.py`）
     - 退出码 1 和输出：`MODEL_ID`、`BACKEND` 为空时输出每个名称（1.10）；`PORT` 无效（1.11）；Env_File 有无效行时只输出行号（1.18）；`HOST` 无效（1.19）。
     - 3.3、3.10、4.7（端口被占用、本机没有该地址）：退出码 1，输出规定的值，替身收到的请求数为 0。
     - 1.14：8 行生效配置在替身收到第一个请求之前已经输出，`HF_TOKEN` 显示为 `***`。1.15：替身用 500 模式回显 `authorization` 头时，Framework 的 stdout 和 stderr 中没有 token。
@@ -371,7 +371,7 @@
     - _Requirements: 1.10, 1.11, 1.14, 1.15, 1.18, 1.19, 2.9, 3.3, 3.10, 4.7_
     - 设计：Error Handling；Testing Strategy「覆盖矩阵」
 
-  - [ ] 13.5 编写 Backend 启动和运行的端到端测试（`tests/test_framework_e2e.py`）
+  - [x] 13.5 编写 Backend 启动和运行的端到端测试（`tests/test_framework_e2e.py`）
     - 3.4：`--record` 记录的 argv 含本地 snapshot 目录，环境变量有 `HF_HUB_OFFLINE=1`，没有 `HF_TOKEN` 和 `HUGGING_FACE_HUB_TOKEN`。3.5：`BACKEND_ARGS` 中的 `$HOME`、`*`、`$(date)` 原样到达 Fake_Backend 进程。
     - 3.7：只把 `BACKEND` 从 `fake` 改为第二个 Fake 适配器，API_Base_URL 相同，两个请求都能处理。3.8、3.9：测试环境没有安装 vLLM 和 Transformers，新登记的适配器仍可选择和启动。
     - 4.1：Ready 后 API_Base_URL 可以访问；`HOST=127.0.0.1` 时发往 `::1` 的连接被拒绝。`HOST=::1` 时 Ready 行中的地址为 `http://[::1]:<PORT>/v1`。
@@ -379,14 +379,14 @@
     - _Requirements: 3.4, 3.5, 3.7, 3.8, 3.9, 4.1, 4.5, 4.6_
     - 设计：Testing Strategy「测试替身」「覆盖矩阵」
 
-  - [ ] 13.6 编写停止和失败的端到端测试（`tests/test_framework_e2e.py`）
+  - [x] 13.6 编写停止和失败的端到端测试（`tests/test_framework_e2e.py`）
     - 4.8：Fake_Backend 在 Ready 之前和之后用 `--exit-after`、`--kill-self` 退出时，Framework 在 `exit_deadline_s` 内以非零退出码结束，输出退出码或信号名称。
     - 4.9：SIGTERM 和 SIGINT 各一次，Fake_Backend 收到停止请求，Framework 在 `exit_deadline_s` 内以 0 退出。4.10：`--ignore-sigterm` 时，`stop_grace_s` 后进程被 SIGKILL 结束。4.11：`--spawn-child`、`--spawn-orphan` 产生的进程在 Framework 退出前都已结束。
     - 下载期间收到 SIGTERM（替身不响应模式）时以 0 退出，已完整下载的文件保留（2.14）。`Timeouts()` 的默认值是 20 秒和 30 秒（4.9、4.10）。
     - _Requirements: 2.14, 4.8, 4.9, 4.10, 4.11_
     - 设计：Components and Interfaces 第 7 节「停止流程」；关键设计决定 5
 
-- [ ] 14. 检查点：Framework 端到端
+- [x] 14. 检查点：Framework 端到端
   - 确认全部测试通过；有问题时询问用户。
   - 确认不带参数的 `pytest` 在 60 秒内结束（7.3）；超出时改用轮询和更短的等待，不使用固定的长 `sleep`。
   - 按 Overview 中检查点的步骤记录和提交。

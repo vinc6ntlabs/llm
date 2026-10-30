@@ -149,3 +149,80 @@ spec：`.kiro/specs/llm-execution-framework/`（requirements.md、design.md、ta
 ### 遗留问题
 
 - 无。
+
+## 第 5 阶段：进程管理（任务 12）
+
+本阶段没有检查点任务。改动在检查点 14 与任务 13 一起提交。
+
+### 改动
+
+- 任务 12.1：`llm_framework/process_tree.py`（`set_child_subreaper`、`live_descendants`、`signal_pids`、`reap_zombie_children`）。只导入标准库。
+- 任务 12.2：`tests/conftest.py`。会话开始时调用 `set_child_subreaper()`；新增 `kill_process_tree(proc)`，供启动子进程的 fixture 在结束时调用；会话结束钩子用 SIGKILL 结束剩余的后代进程。
+- 任务 12.3：`tests/test_process_tree.py`。
+- 任务 12.4、12.5：`llm_framework/supervisor.py`（`Timeouts`、`StopFlag`、`free_internal_port`、`backend_env`、`Supervisor`）。
+- 任务 12.6：`tests/support/fake_backend.py`（`FakeBackendAdapter`，`name = "fake"`）；`tests/support/fake_backend_server.py` 增加行为参数 `--ready-delay`、`--exit-after`、`--exit-code`、`--kill-self`、`--ignore-sigterm`、`--spawn-child`、`--spawn-orphan`、`--record`。
+
+### 验证
+
+- `.venv-test/bin/pytest`：116 个测试全部通过，0 个跳过，pytest 报告 8.33 秒（墙钟 8.61 秒）。本阶段新增 1 个（`test_process_tree.py`）。Supervisor 的端到端测试在任务 13.3 至 13.6 中编写。
+- 在进程环境变量中设置 `HF_TOKEN`、`MODEL_ID`（空）、`BACKEND=x`、`BACKEND_ARGS='"'`、`PORT=abc`、`HOST=localhost`、`HF_ENDPOINT=http://example.com`、`HF_HUB_DISABLE_TELEMETRY=0` 后运行：116 个通过。
+- 手动变异检查（检查后已恢复文件）：`live_descendants` 不逐层查找、计入僵尸进程、`reap_zombie_children` 不排除 `exclude`、`signal_pids` 不忽略 `ProcessLookupError`，每一种都使 `test_process_tree.py` 失败。
+- 用 `/tmp` 中的临时脚本（不在仓库中）以 Fake_Backend 运行 `Supervisor`，`stop_grace_s=1`、`exit_deadline_s=3`：SIGTERM（带 `--spawn-child`、`--spawn-orphan`）、SIGINT、`--ignore-sigterm`、`--ready-delay 1.5` 都以 0 退出，`--ignore-sigterm` 和两个子进程在 1 秒后被 SIGKILL 结束；Ready 之前 `--exit-after 0.5 --exit-code 3`、Ready 之后 `--exit-after`、`--kill-self SIGKILL` 都以 1 退出并输出 `退出码 N` 或 `SIGKILL`；可执行文件不存在时以 1 退出并提示运行 `./start.sh`。Ready 行在 Fake_Backend 变为健康后 0.52 至 0.58 秒出现；`--record` 显示 `HF_HUB_OFFLINE=1`、`PYTHONUNBUFFERED=1`，没有 `HF_TOKEN` 和 `HUGGING_FACE_HUB_TOKEN`。每种情况结束后没有遗留进程。
+- 用一个临时测试文件（检查后已删除）检查 conftest：留下孤儿进程的测试使会话结束钩子输出 PID 并结束该进程；`kill_process_tree` 结束子进程和孙进程。
+
+### 设计决定（设计没有写明的细节）
+
+1. `Supervisor.__init__(spec, env, timeouts, internal_port)`：增加 `internal_port` 参数（任务 12.4 的要求）。设计的签名没有这个参数，但 Ready 检测和 `service.start()` 需要 Backend 的内部端口。`app.main`（任务 13.1）先调用 `free_internal_port()`，再把同一个端口传给 `adapter.launch_spec()` 和 `Supervisor`。
+2. `backend_env(environ, hf_home)` 构造 Backend_Process 的环境变量，`Supervisor` 的 `env` 参数是完整的环境变量。`HF_HOME` 去掉两端空白；为空时删除，与 `ensure_model` 对 `os.environ` 的处理相同（避免 Backend 得到相对路径或只含空白的路径）。
+3. `StopFlag` 只记录第一个信号。第二个 SIGINT 或 SIGTERM 不改变停止流程的计时（4.9 的 30 秒从第一个信号开始）。
+4. 停止流程的第 1 步：Backend_Process 还在运行时只向它发送 SIGTERM（设计原文）。Backend_Process 已经退出时（4.8），向被收养的剩余后代进程发送 SIGTERM，让它们先自行结束，`stop_grace_s` 后再 SIGKILL。设计对这种情况没有写第 1 步的对象。
+5. 停止流程检查的是 `live_descendants(os.getpid())`，即 Framework 的全部后代进程，包括被收养的进程（4.11）。Framework 只启动 Backend_Process 一个子进程。
+6. `reap_zombie_children(exclude=<Backend_Process 的 PID>)` 不回收 Backend_Process：它由 `Popen.poll()` 回收，否则读不到真实的退出状态（4.8）。
+7. Ready 检测读完 `/health` 的回复体再关闭连接。原因：不读完就关闭时内核发送 RST，Fake_Backend（以及 Backend 的 HTTP 服务）会把"连接被重置"的 traceback 写到终端。
+8. `Supervisor.run` 在每条返回路径上调用 `service.stop()`，包括可执行文件不存在的情况。
+9. 消息格式（都以 `[llm-framework]` 开头，每条一个字符串写出后立即 `flush()`）：
+   - Ready（stdout）：`[llm-framework] Service 已就绪：API_Base_URL=<api_base_url>，模型名称=<MODEL_ID>`（设计原文）。
+   - 收到信号（stdout）：`[llm-framework] 收到 SIGTERM，正在停止 Backend_Process。`
+   - Backend 提前退出（stderr）：`[llm-framework] 错误：Backend_Process 已退出（退出码 N）。` 或 `（SIGKILL）`。
+   - 发送 SIGKILL 前（stderr）：`[llm-framework] 警告：进程在 <stop_grace_s> 秒内没有结束，发送 SIGKILL：PID ...`。
+   - 到 `exit_deadline_s` 仍有进程（stderr）：`[llm-framework] 警告：以下进程在 SIGKILL 之后仍在运行：PID ...`。
+   - 可执行文件不存在（stderr）：`[llm-framework] 错误：找不到 Backend 的可执行文件：<路径>。请运行 ./start.sh 安装所选 Backend 的依赖。`
+10. conftest 的会话结束钩子：剩余的后代进程被 SIGKILL 结束后会话不失败，只输出它们的 PID；5 秒内仍不能结束时会话失败（任务 12.2"在仍有存活进程时使会话失败"按结束之后理解）。`kill_process_tree` 在 `proc` 结束之前取得它的后代进程，并只对这些 PID 调用 `waitpid`，不影响其他测试的 `Popen` 对象。
+11. Fake_Backend 的行为参数：`--ready-delay` 之前 `/health` 返回 503；`--kill-self` 在 `--exit-after` 秒（默认 0）后发出，信号可以写 `SIGKILL`、`KILL` 或 `9`；`--spawn-child`、`--spawn-orphan` 启动的进程运行 `time.sleep(600)`；`--record` 在开始监听后写 JSON（先写临时文件再改名），字段为 `argv`、`env`（`HF_HUB_OFFLINE`、`PYTHONUNBUFFERED`、`HF_HOME`、`HF_TOKEN`、`HUGGING_FACE_HUB_TOKEN`，没有设置时为 `null`）、`pid`、`child_pids`、`healthy_at`。`healthy_at` 是 `time.monotonic()` 的值：Linux 的 `CLOCK_MONOTONIC` 在全部进程之间相同，测试可以直接与自己的时间比较（4.5）。
+
+### 遗留问题
+
+- 无。
+
+## 检查点 14：Framework 端到端（任务 13 至 14）
+
+本次提交同时包括第 5 阶段（任务 12，见上一节）的改动。
+
+### 改动
+
+- 任务 13.1：`llm_framework/app.py`（`main(env_file, timeouts, registry)`，按设计第 8 节的 8 个步骤）；`llm_framework/__main__.py`（`sys.exit(main())`）。
+- 任务 13.2：`tests/support/run_framework.py`（登记 `fake` 和 `fake-alt`，`Timeouts(stop_grace_s=1.0, exit_deadline_s=3.0)`）。`tests/support/fake_backend.py` 增加 `FakeAltBackendAdapter`（`name = "fake-alt"`）；`tests/support/fake_backend_server.py` 增加 `--reply TEXT`。
+- 任务 13.3 至 13.6：`tests/test_framework_e2e.py`（26 个测试）。
+- `tests/support/fake_hub.py`：增加 `hang_files`（GET 这些文件时不响应，用于"下载期间收到 SIGTERM"）和 `request_times`（每个请求到达的 `time.monotonic()`，用于 1.14 的先后检查）。
+
+### 验证
+
+- `.venv-test/bin/pytest`（不带参数）：142 个测试全部通过，0 个跳过，pytest 报告 27.80 秒，墙钟 28.06 秒，少于 7.3 的 60 秒。本阶段新增 26 个，都在 `test_framework_e2e.py` 中（单独运行约 20 秒）。
+- 另一个进程占用 `127.0.0.1:8000`，并在进程环境变量中设置 `HF_TOKEN`、`MODEL_ID`（空）、`BACKEND=x`、`BACKEND_ARGS='"'`、`PORT=abc`、`HOST=localhost`、`HF_ENDPOINT=http://example.com`、`HF_HUB_DISABLE_TELEMETRY=0` 后运行：142 个通过，墙钟 28.42 秒（7.10）。用 `--hypothesis-seed` 1、2 各运行一次：每次 142 个通过。每次运行后没有遗留的 `run_framework.py`、`fake_backend_server.py` 或 `sleep(600)` 进程。
+- 手动变异检查（检查后已恢复 `app.py`）：不安装脱敏包装流，1.15 的测试失败；在第 4 步之前先调用一次 `ensure_model`，3.3、3.10、4.7 的 4 个测试和下载期间收到信号的测试失败；Backend 的环境变量不经过 `backend_env`，3.4 的测试失败；下载期间收到信号时不 `os._exit(0)`，2.14 的测试失败；不安装 SIGTERM 处理函数，选中的 10 个测试中 3 个失败（主流程、SIGTERM、下载期间收到信号）；不调用 `set_child_subreaper()`，4.11 的测试失败；生效配置在下载线程启动之后输出，1.14 的测试失败。
+- 在临时目录的项目副本中运行 `python -m llm_framework`（`BACKEND=nope`）：输出 8 行生效配置和 3.3 的错误，退出码 1。
+
+### 设计决定（设计没有写明的细节）
+
+1. 生效配置（1.14）先输出一行 `[llm-framework] 生效配置：`，再输出 8 行不带前缀的 `KEY=VALUE`。原因：1.14 要求按 `KEY=VALUE` 格式输出每一行；Error Handling 要求 Framework 的消息以 `[llm-framework]` 开头，标题行满足这一点。每行单独写出并 `flush()`。
+2. 脱敏的受保护值是除 `HF_TOKEN` 以外 7 个 Config_Item 在 `Config.values` 中的生效值（原值，`HOST`、`PORT` 为空时是默认值），与 1.14 输出的值相同。
+3. `main` 在第 2 至 6 步之后各检查一次信号标志，收到信号时返回 0；第 6 步之后先 `service.stop()` 再返回。第 7 步下载失败（`DownloadError`）时输出错误、`service.stop()`、返回 1。`ensure_model` 抛出 `DownloadError` 以外的异常时（例如没有安装 `huggingface_hub`）在主线程重新抛出，Python 输出 traceback 并以 1 退出；设计没有列出这种情况。
+4. 第 8 步：`free_internal_port()` 取得内部端口，同一个端口传给 `adapter.launch_spec()` 和 `Supervisor`（第 5 阶段决定 1）；Backend 的环境变量是 `backend_env(os.environ, cfg.hf_home)`，`os.environ` 此时已有 `ensure_model` 设置的 `HF_ENDPOINT`、`HF_HUB_DISABLE_TELEMETRY`。
+5. 第二个 Fake 适配器 `fake-alt`：固定回复为 `fake-alt-reply`（`fake_backend_server.py --reply`，流式回复只有一个内容块）；`upstream_model` 是本地模型目录，与 transformers 适配器相同，所以 3.7 的测试也经过 Service 替换 `model` 字段的路径。
+6. 端到端测试的时间检查都用 `time.monotonic()`：读取线程记录每一行到达的时间；Fake_Backend 的 `--record` 中 `healthy_at` 在它写日志之前取得，是日志写出时间的下界（4.6）；4.8 的 Backend 退出时间用 `healthy_at - ready_delay + exit_after` 估计，早于真实的退出时间，所以检查比 4.8 更严格。1.14 比较最后一行生效配置的到达时间和替身收到第一个请求的时间。
+7. 4.9 的"Fake_Backend 收到停止请求"按"Fake_Backend 在没有 SIGKILL 的情况下结束"检查（输出中没有 `SIGKILL`）：Framework 只向 Backend_Process 发 SIGTERM，Fake_Backend 按默认动作结束；如果没有发送停止请求，它会在 `stop_grace_s` 后被 SIGKILL 结束，并输出 SIGKILL 警告。
+8. 测试辅助类 `Framework` 在读取线程仍在运行时不关闭输出管道（关闭会因文件对象的锁而阻塞）。这种情况只在有遗留进程持有管道时出现，这时测试已经因为其他检查失败，遗留进程由 conftest 的会话结束钩子结束（7.12）。
+
+### 遗留问题
+
+- 无。
