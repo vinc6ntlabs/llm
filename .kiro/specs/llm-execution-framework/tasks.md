@@ -391,21 +391,21 @@
   - 确认不带参数的 `pytest` 在 60 秒内结束（7.3）；超出时改用轮询和更短的等待，不使用固定的长 `sleep`。
   - 按 Overview 中检查点的步骤记录和提交。
 
-- [ ] 15. Start_Script
-  - [ ] 15.1 实现 `start.sh` 的第 (1) 至 (4) 步和第 (6) 步
+- [x] 15. Start_Script
+  - [x] 15.1 实现 `start.sh` 的第 (1) 至 (4) 步和第 (6) 步
     - 开头按设计：`#!/usr/bin/env bash`、`set -u`、`cd "$(dirname "$0")"`、`VENV`、`STATE`、`PY`。每一步开始时输出 `[start.sh] 第 N 步：<名称>`；失败时向 stderr 输出 `[start.sh] 第 N 步（<名称>）失败：<原因>`，以 1 退出，不执行后续步骤。所有命令都不读取标准输入。
     - 各步骤的动作和失败条件按设计第 9 节的表格；第 (3) 步只在 `$STATE/venv-ready` 不存在时运行 `python3 -m venv --clear .venv`；第 (6) 步用 `exec "$PY" -m llm_framework`。
     - 运行 `chmod +x start.sh` 和 `git add start.sh`，使 git 记录为 `100755`。
     - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.7, 5.8, 5.9_
     - 设计：Components and Interfaces 第 9 节；关键设计决定 3
 
-  - [ ] 15.2 实现 `start.sh` 的第 (5) 步（安装依赖和 Install_Record）
+  - [x] 15.2 实现 `start.sh` 的第 (5) 步（安装依赖和 Install_Record）
     - 按设计「安装依赖（第 (5) 步）」：读取 `$STATE/install-record`；`BACKEND` 相同且两边的 Dependency_Spec 按 `sort -u` 后相同时复用，不运行 pip；否则先删除 Install_Record 并检查 `rm` 的退出码，确认文件已不存在后运行 `"$PY" -m pip install --no-input <Dependency_Spec>`（不带 `--upgrade`），成功后先写 `install-record.tmp` 再 `mv -f` 为 `install-record`。
     - 任何失败都不删除 `.venv`，也不留下 Install_Record。
     - _Requirements: 5.5, 5.6, 5.10, 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7_
     - 设计：Components and Interfaces 第 9 节「安装依赖（第 (5) 步）」；Data Models「Start_Script 状态记录」
 
-  - [ ] 15.3 实现 `start.sh` 测试的支持代码
+  - [x] 15.3 实现 `start.sh` 测试的支持代码
     - `tests/support/project_copy.py`：把 `start.sh`、`.env.example`、`llm_framework/` 复制到 `tmp_path`，写入测试用 `.env`；构造环境变量：`PYTHONPATH` 依次为临时项目、`tests/support/site`、仓库根目录，`PIP_NO_INDEX=1`、`PIP_FIND_LINKS=<本地 wheel 目录>`、`PIP_CACHE_DIR=<临时目录>`。
     - `tests/support/wheels.py`：用 `zipfile` 生成只含元数据的 dummy wheel，支持版本号和 `Requires-Dist`（用于 8.2 的间接依赖和 8.3 的版本保持）。
     - `tests/support/site/sitecustomize.py`：登记 `fake-a`（`dummy-a==1.0`）、`fake-b`（`dummy-b==1.0`）、`fake-c`（`dummy-missing==1.0`），它们启动的进程与 Fake_Backend 相同。测试可以通过一个只供测试使用的环境变量改变 `fake-a` 的依赖条目，模拟升级 Framework 后 Dependency_Spec 变化。
@@ -413,32 +413,32 @@
     - _Requirements: 7.10, 7.11_
     - 设计：Testing Strategy「start.sh 测试的环境」
 
-  - [ ] 15.4 编写 `start.sh` 步骤和失败处理的测试（`tests/test_start_script.py`）
+  - [x] 15.4 编写 `start.sh` 步骤和失败处理的测试（`tests/test_start_script.py`）
     - 5.2：步骤按 (1) 至 (6) 的顺序执行，标准输入关闭时也能完成；`.venv` 存在但没有 `venv-ready` 时重新创建。5.3：没有 `.env` 时以非零退出码结束并输出 `cp .env.example .env`。
     - 5.4：用 `PATH` 中的 `python3` 替身检查 3.10、3.11、3.14、3.15 和"没有 `python3`"，输出支持范围和检测结果。
     - 5.7：第 (1) 至 (5) 步任何一步失败时输出步骤名称和原因，不执行后续步骤（包括第 (4) 步 `BACKEND` 为空或未登记）。5.10：离线时第 (5) 步因缺少 `huggingface_hub` 失败，`.venv` 和已安装的包保留。
     - _Requirements: 5.2, 5.3, 5.4, 5.7, 5.10_
     - 设计：Testing Strategy「start.sh 测试的环境」「覆盖矩阵」
 
-  - [ ] 15.5 编写 Install_Record 和需求 8 的测试（`tests/test_start_script.py`）
+  - [x] 15.5 编写 Install_Record 和需求 8 的测试（`tests/test_start_script.py`）
     - 按设计「需求 8 的测试」逐条实现：8.1（条目顺序不同或有重复时复用；条目或 `BACKEND` 不同时重新安装）；8.2（条目和间接依赖都已安装且版本满足约束，用 `importlib.metadata` 检查）；8.3（已满足约束的包不被重新安装，版本不变，`PIP_NO_INDEX=1` 下不下载）；8.4（记录内容正确，没有残留的 `install-record.tmp`）。
     - 8.5、8.6：安装失败（`fake-c`）后没有 Install_Record，下一次运行即使 `BACKEND` 和 Dependency_Spec 与上次成功时相同也重新安装；用一个不响应的本机 HTTP 服务作为 `PIP_FIND_LINKS`，在 pip 等待时用 SIGKILL 结束 `start.sh` 的进程组，之后也没有 Install_Record。8.7：`$STATE` 目录只读、Install_Record 删除失败时，第 (5) 步失败，已安装的包不变。
     - 5.5：`BACKEND` 和 Dependency_Spec 都与记录相同时不运行 pip（例如 Install_Record 的 inode 和修改时间不变）。5.6：不同时重新安装，并且不安装另一个 Fake 适配器的依赖。
     - _Requirements: 5.5, 5.6, 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7_
     - 设计：Testing Strategy「需求 8 的测试」
 
-  - [ ] 15.6 编写第 (6) 步的测试（`tests/test_start_script.py`）
+  - [x] 15.6 编写第 (6) 步的测试（`tests/test_start_script.py`）
     - 用预先创建的 `.venv` 和 HF_Hub 替身，`BACKEND=fake-a` 运行 `start.sh` 到 Ready：Framework 进程的 PID 等于 `start.sh` 的 PID；向该 PID 发送 SIGTERM 和 SIGINT（各一次）后以 0 退出（5.8、5.9）；Fake_Backend 提前退出时 `start.sh` 以 Framework 的退出码 1 结束（5.9）。
     - 这也说明不修改 `start.sh` 就能使用新登记的适配器（3.8）。
     - _Requirements: 3.8, 5.8, 5.9_
     - 设计：关键设计决定 3；Components and Interfaces 第 9 节
 
-  - [ ] 15.7 为 5.1 编写测试（`tests/test_static_files.py`）
+  - [x] 15.7 为 5.1 编写测试（`tests/test_static_files.py`）
     - `git ls-files -s start.sh` 显示 `100755`；第一行是 `#!/usr/bin/env bash`。docstring 说明原因：用户克隆后不执行 `chmod` 就要能运行 `./start.sh`。
     - _Requirements: 5.1_
     - 设计：Components and Interfaces 第 9 节
 
-- [ ] 16. 检查点：Start_Script
+- [x] 16. 检查点：Start_Script
   - 确认全部测试通过；有问题时询问用户。
   - 确认不带参数的 `pytest` 仍在 60 秒内结束（7.3）。
   - 按 Overview 中检查点的步骤记录和提交。

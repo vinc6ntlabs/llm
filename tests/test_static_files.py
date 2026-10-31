@@ -136,6 +136,20 @@ def _git_ignored(path):
     return result.returncode == 0
 
 
+def test_start_script_is_executable_in_git():
+    """验证 5.1：git 把 `start.sh` 记录为可执行文件（`100755`），第一行是 `#!/usr/bin/env bash`。
+
+    用户克隆后不执行 `chmod` 就要能运行 `./start.sh`。git 只按记录的模式设置权限；
+    文件在本机可执行而记录为 `100644` 时，克隆得到的 `start.sh` 不能直接运行。
+    """
+    result = subprocess.run(["git", "ls-files", "-s", "start.sh"], cwd=PROJECT_ROOT,
+                            stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                            check=True, timeout=30)
+    assert result.stdout.startswith("100755 "), result.stdout
+    first_line = (PROJECT_ROOT / "start.sh").read_text(encoding="utf-8").split("\n", 1)[0]
+    assert first_line == "#!/usr/bin/env bash"
+
+
 def test_gitignore_ignores_env_but_not_example():
     """验证 1.7：git 忽略 `.env`，不忽略 `.env.example`。
 

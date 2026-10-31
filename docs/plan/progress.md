@@ -226,3 +226,42 @@ spec：`.kiro/specs/llm-execution-framework/`（requirements.md、design.md、ta
 ### 遗留问题
 
 - 无。
+
+## 检查点 16：Start_Script（任务 15 至 16）
+
+### 改动
+
+- 任务 15.1、15.2：`start.sh`（git 中为 `100755`）。开头按设计第 9 节（`set -u`、`cd "$(dirname "$0")"`、`VENV`、`STATE`、`PY`）；第 (1) 至 (6) 步按设计的表格；第 (5) 步按设计「安装依赖（第 (5) 步）」。
+- 任务 15.3：`tests/support/project_copy.py`（`make_project`、`project_env`、`precreate_venv`、`venv_site_packages`）、`tests/support/wheels.py`（`make_wheel`）、`tests/support/site/sitecustomize.py`（登记 `fake-a`、`fake-b`、`fake-c`）。
+- 任务 15.4 至 15.6：`tests/test_start_script.py`（18 个测试）。
+- 任务 15.7：`tests/test_static_files.py` 增加 `test_start_script_is_executable_in_git`。
+
+### 验证
+
+- 先验证了设计"未核实的内容"第 5 条：在 `python3 -m venv --without-pip` 创建的 venv 中，用 `.pth` 文件加入 `.venv-test` 的 `site-packages` 后，`PIP_NO_INDEX=1` 下运行 `pip install --no-input huggingface_hub==2.3.0`，pip 输出 "Requirement already satisfied"（包括全部 14 个间接依赖），退出码 0。新的 dummy wheel 只安装到这个 venv 的 `site-packages` 中，不安装到 `.venv-test`。成立，所以没有询问用户。
+- `.venv-test/bin/pytest`（不带参数）：161 个测试全部通过，0 个跳过，pytest 报告 41.67 秒，墙钟 41.96 秒，少于 7.3 的 60 秒。本阶段新增 19 个（`test_start_script.py` 18 个，`test_static_files.py` 1 个）。`test_start_script.py` 单独运行约 14 秒。
+- 另一个进程占用 `127.0.0.1:8000`，并在进程环境变量中设置 `HF_TOKEN`、`MODEL_ID`（空）、`BACKEND=x`、`BACKEND_ARGS='"'`、`PORT=abc`、`HOST=localhost`、`HF_ENDPOINT=http://example.com`、`HF_HOME=/nonexistent`、`HF_HUB_DISABLE_TELEMETRY=0`、`PIP_INDEX_URL`、`PIP_NO_INDEX=0` 后运行：161 个通过，墙钟 42.03 秒（7.10）。`--hypothesis-seed` 1、2 各运行一次：每次 161 个通过（41.64、41.79 秒）。
+- 每次运行前后项目根目录都没有 `.env` 和 `.venv/`；运行后没有遗留进程。测试只在 `tmp_path` 中的项目副本里运行 `start.sh`。
+- 手动变异检查 `start.sh`（检查后已恢复，`cmp` 确认）。下面每一种变异都使 `test_start_script.py` 中至少一个测试失败：不比较 Dependency_Spec；不 `sort -u`；pip 之前不删除 Install_Record；忽略 `rm` 的失败；pip 带 `--upgrade`；带 `--force-reinstall`；不用 `mv` 改名（只留下 `.tmp`）；第 (6) 步不用 `exec`；`fail` 不退出；不看 `venv-ready`，只看 `.venv` 是否存在；接受 3.10；不输出 `cp .env.example .env`。
+
+### 设计决定（设计没有写明的细节）
+
+1. `start.sh` 在开头 `exec </dev/null`，所以后面的命令（包括 pip 和 Framework）都不读取标准输入（5.2）。
+2. 失败信息：第 (3)、(4)、(5) 步中失败命令的错误输出已直接显示在终端，`fail` 的原因写出命令名和退出码，并写明"错误输出见上方"（设计第 9 节表格）。第 (5) 步 pip 失败时原因中另写"Project_Venv 和已安装的包保留"（5.10）。删除 Install_Record 失败时写"没有改变 Project_Venv 中的任何包"（8.7）。
+3. Install_Record 的比较：第 1 行比较 `BACKEND`；其余行用 `LC_ALL=C sort -u` 转为集合后比较。`LC_ALL=C` 使排序和去重逐字节进行，不受用户的 locale 影响（8.1：逐字符相同、区分大小写）。
+4. 删除 Install_Record：只在文件存在（包括符号链接）时运行 `rm -f`，检查退出码；之后再检查一次文件已不存在才运行 pip（8.5、8.7）。写记录用 `printf > install-record.tmp && mv -f`；失败时删除 `.tmp`。
+5. 第 (3) 步创建 venv 之后，用 `mkdir -p "$STATE" && : > "$STATE/venv-ready"` 写标记；失败时第 (3) 步失败。
+6. 测试用的 `.venv`（`precreate_venv`）用 `--without-pip` 创建：`.venv/bin/python -m pip` 通过 `.pth` 使用 `.venv-test` 中的 pip 24.0，包仍然安装到 `.venv` 的 `site-packages` 中（`sys.prefix` 是 `.venv`）。这样每个测试少约 1.4 秒（7.3）。由 `start.sh` 自己创建 `.venv` 的测试（`test_incomplete_venv_recreated_and_kept_after_install_failure`）仍然运行完整的 `python3 -m venv --clear .venv`。
+7. 判断 pip 是否运行：每次运行设置一个新的 `PIP_LOG` 路径，pip 只要运行就会创建这个文件。5.5 的测试同时检查 Install_Record 的 inode 和修改时间不变。
+8. 只检查第 (1) 至 (5) 步的测试把 `BACKEND_ARGS` 设为 `"`：第 (6) 步的 Framework 因 3.10 立即以 1 退出，不下载模型。`install_info` 不拆分 `BACKEND_ARGS`，所以第 (4) 步不受影响。
+9. 5.4 的 `python3` 替身：`PATH` 只含一个临时目录，其中有 `bash`、`env`、`dirname` 的符号链接和替身脚本（"没有 python3"时不放替身）。替身对 `-c` 输出版本号，被用来创建 venv 时以 3 失败，所以 3.11 和 3.14 的测试也检查第 (3) 步用的是第 (2) 步检查过的 `python3`，并检查 venv 失败时第 (3) 步的输出。
+10. `sitecustomize.py` 中只供测试使用的环境变量 `LLM_FRAMEWORK_TEST_FAKE_A_REQUIREMENTS`（条目用空白分隔）替换 `fake-a` 的依赖，用于模拟 Dependency_Spec 变化（8.1、8.3）。
+11. 8.3 的测试：先安装 `dummy-dep==1.0`，再从 wheel 目录删除 `dummy-dep` 1.0 的 wheel（只剩 2.0），然后把 Dependency_Spec 改为 `dummy-a==1.0`、`dummy-dep>=1.0` 再运行。不带 `--upgrade` 时 pip 保留已安装的 1.0；带 `--upgrade` 时会换成 2.0，测试失败。
+12. 8.5、8.6 的 SIGKILL 测试用 HF_Hub 替身的 `hang` 模式作为不响应的 `PIP_FIND_LINKS` 服务。`start.sh` 用 `start_new_session=True` 启动；替身收到 pip 的第一个请求时，检查 Install_Record 已不存在，然后用 `os.killpg` 结束整个进程组。
+13. 8.7 的测试把 `.venv/.llm-framework` 设为只读（`0o555`），测试结束前恢复权限。
+14. 第 (6) 步的测试用 `/bin/sh -c 'exec "$0" <&-' start.sh` 启动：PID 不变，并且 `start.sh` 在标准输入已关闭时运行（5.2）。测试检查 `/proc/<PID>/cmdline` 等于 `.venv/bin/python -m llm_framework`，所以 Framework 进程就是 `start.sh` 的进程（5.8、5.9）。
+15. `project_env` 从子进程环境中删除用户的 `PIP_*` 和代理变量，并设置 `PIP_CONFIG_FILE=/dev/null` 和 `PIP_DISABLE_PIP_VERSION_CHECK=1`，所以用户的 pip 配置和代理设置不影响测试。
+
+### 遗留问题
+
+- 本阶段之外发现的问题（没有修改）：进程环境变量中设置了 `http_proxy` 时，`test_framework_e2e.py` 中的 `test_effective_config_printed_before_first_hub_request` 和 `test_token_never_printed` 会失败；重启前的一次完整运行中，之后的 `test_download_not_found_exits_with_1` 一直等待，超过 300 秒没有结束（重启前的结果，没有重新复现）。原因：`child_env()` 保留代理变量，所以 Framework 子进程中的 huggingface_hub 把发往本机替身的请求发给代理。7.10 只列出 Env_File、Config_Item 和 `127.0.0.1:8000` 三种条件，没有列出代理变量，所以这不违反 7.10。如果要修复，可以在 `child_env()` 中删除代理变量（或设置 `NO_PROXY=127.0.0.1,::1`）。这要改第 1 阶段的公用函数，所以留给用户决定。
