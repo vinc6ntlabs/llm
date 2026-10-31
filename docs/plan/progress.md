@@ -265,3 +265,36 @@ spec：`.kiro/specs/llm-execution-framework/`（requirements.md、design.md、ta
 ### 遗留问题
 
 - 本阶段之外发现的问题（没有修改）：进程环境变量中设置了 `http_proxy` 时，`test_framework_e2e.py` 中的 `test_effective_config_printed_before_first_hub_request` 和 `test_token_never_printed` 会失败；重启前的一次完整运行中，之后的 `test_download_not_found_exits_with_1` 一直等待，超过 300 秒没有结束（重启前的结果，没有重新复现）。原因：`child_env()` 保留代理变量，所以 Framework 子进程中的 huggingface_hub 把发往本机替身的请求发给代理。7.10 只列出 Env_File、Config_Item 和 `127.0.0.1:8000` 三种条件，没有列出代理变量，所以这不违反 7.10。如果要修复，可以在 `child_env()` 中删除代理变量（或设置 `NO_PROXY=127.0.0.1,::1`）。这要改第 1 阶段的公用函数，所以留给用户决定。
+
+
+## 检查点 19：文档与测试覆盖（任务 17 至 19）
+
+### 改动
+
+- 任务 17.1：`README.md`（简体中文）。章节按设计「README 大纲」：运行前提、第一次使用、配置项、调用示例、切换 Backend、增加新的 Backend_Adapter、测试、常见错误、安全与局域网访问。
+- 任务 17.2：`tests/test_static_files.py` 增加 4 个测试：6.3（第一次使用的编号列表顺序）、6.5（`curl` 和 Python 示例的地址和模型名称，`pip install openai` 在 Python 示例之前）、6.8（测试命令）、7.7（`.env.example` 的每个名称都出现在 README 中）。
+- 任务 18.1：`tests/test_meta.py`（7.6 的覆盖检查）。
+- 任务 18.2：运行 `test_meta.py`，只有 1.5 没有单元测试（需要外网，留给任务 20.1）。逐个阅读 120 个测试函数的 docstring，都说明了原因，没有修改。
+- 任务 18.3：`tests/support/check_suite.py`（7.2、7.3、7.10、7.11、7.12 的条件检查脚本）和 `docs/test/unit-test-report.md`（每个条件的结果和覆盖结果）。
+
+### 验证
+
+- `.venv-test/bin/pytest`（不带参数）：166 个测试全部通过，0 个跳过，pytest 报告 41.43 秒，墙钟 41.69 秒（7.3）。本阶段新增 5 个（`test_static_files.py` 4 个，`test_meta.py` 1 个）。
+- `.venv-test/bin/python tests/support/check_suite.py`：退出码 0。(a) 至 (d) 每次 166 个通过、0 个跳过、42.85 至 45.85 秒，结果与 (a) 相同；(f) 以 1 结束，遗留的子进程被 conftest 结束；每次之后没有遗留进程；`.env`、`.env.example`、哨兵文件不变；`.venv-test` 中没有 `vllm` 和 `transformers`。**(e) 没有在断网环境中验证**：本机 `kernel.apparmor_restrict_unprivileged_userns = 1`，`unshare -rn` 失败（`write failed /proc/self/uid_map: Operation not permitted`）。
+- README 测试的变异检查（检查后已恢复 README）：删除 `pip install openai`、Python 示例改用端口 8001、第 1 步改为 `./start.sh`、删除 `pytest -m integration`、把 `HF_ENDPOINT` 改名，每一种都使一个测试失败。
+- `test_meta.py` 的变异检查：在测试文件的副本中删除 `3.11`、加入没有 docstring 的测试，两种都被报告。
+- README 中 6.9 的输出取自真实运行：在临时目录中运行没有 `.env` 的 `start.sh`；用 HF_Hub 替身返回 401、403，并占用端口后运行 `tests/support/run_framework.py`。
+
+### 设计决定（设计没有写明的细节）
+
+1. `test_meta.py` 用 `INTEGRATION_ONLY = {"1.5"}` 排除 1.5。7.6 允许只能用外网验证的标准由 Integration_Test 覆盖；任务 20.1 的 `tests/test_integration.py` 加入后，它的 docstring 也会被 `test_meta.py` 读取。到那时可以删除这个排除，让 1.5 也必须出现在某个 docstring 中。
+2. `test_meta.py` 收集模块级的 `test*` 函数和 `Test*` 类中的 `test*` 方法（与 pytest 的默认规则相同）。编号用 `(?<![\d.])(\d+)\.(\d+)(?![\d.])` 匹配，所以 IP 地址和三段版本号不算编号；两段的版本号（例如 Python 3.11）会被当作编号，这是已知限制（3.11 另有测试）。
+3. README 的"GPU 显存不足"一节引用 vLLM 0.32.0 源代码（`vllm/v1/worker/utils.py`）中的错误信息，并标出会变化的部分。本阶段没有在本机运行 vLLM，所以这部分输出不是在本机观察到的；Framework 自己输出的那一行（`[llm-framework] 错误：Backend_Process 已退出（退出码 <N>）。`）取自 `llm_framework/supervisor.py`。
+4. README 的"增加新的 Backend_Adapter"第 2 步提醒同时修改 `tests/test_registry.py`：这个测试检查默认只登记 `vllm` 和 `transformers`（3.1）。
+5. `check_suite.py` 中每个条件使用新的工作区副本，基础环境变量是运行脚本时的环境变量去掉 8 个 Config_Item，所以每个条件只改变一项。(f) 不与 (a) 比较结果，并检查 pytest 输出中有 conftest 发现遗留进程时的文字，否则 (f) 没有真正检查到 7.12。(d) 中 8000 端口已被其他进程占用时也算满足条件。
+6. `check_suite.py` 的 (e) 命令（`unshare -rn` 加 `ip link set lo up` 和 `setpriv` 去掉 capability）在本机不能运行，没有验证过。
+
+### 遗留问题
+
+- (e) 没有在断网环境中验证（见上）。
+- 第 7 阶段记录的代理变量问题仍然存在，没有修改（`child_env()` 保留代理变量；见"检查点 16"的遗留问题）。

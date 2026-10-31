@@ -443,33 +443,33 @@
   - 确认不带参数的 `pytest` 仍在 60 秒内结束（7.3）。
   - 按 Overview 中检查点的步骤记录和提交。
 
-- [ ] 17. README
-  - [ ] 17.1 编写 `README.md`
+- [x] 17. README
+  - [x] 17.1 编写 `README.md`
     - 按设计「README 大纲」的章节编写；说明文字用简体中文，命令、Config_Item 名称、文件名和代码用英文。
     - `curl` 示例放在 `bash` 代码块中，Python 示例放在 `python` 代码块中，Python 示例之前给出 `pip install openai`；两个示例都用 `http://127.0.0.1:8000/v1` 和 `Qwen/Qwen2.5-0.5B-Instruct`。集成测试会原样运行这两个示例（6.11）。
     - 6.9 中各错误的终端输出要与实现的真实输出相同（从代码和测试中取原文）。写完后逐条对照 6.1 至 6.10 检查。
     - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 6.8, 6.9, 6.10_
     - 设计：Components and Interfaces 第 10 节「README 大纲」
 
-  - [ ] 17.2 编写 README 的测试（`tests/test_static_files.py`）
+  - [x] 17.2 编写 README 的测试（`tests/test_static_files.py`）
     - 6.3：编号列表中 `cp .env.example .env`、编辑 `.env`、`./start.sh` 的顺序。6.5：`curl` 和 Python 示例含 `http://127.0.0.1:8000/v1` 和 Env_Example 中 `MODEL_ID` 的值，`pip install openai` 在 Python 示例之前。6.8：含 `pip install -r requirements-test.txt`、`pytest`、`pytest -m integration`。7.7：从 `.env.example` 读取全部 Config_Item 名称，每个名称都原样出现在 README 中。
     - _Requirements: 6.3, 6.5, 6.8, 7.7_
     - 设计：Testing Strategy「覆盖矩阵」
 
-- [ ] 18. 测试覆盖检查
-  - [ ] 18.1 编写 `tests/test_meta.py`
+- [x] 18. 测试覆盖检查
+  - [x] 18.1 编写 `tests/test_meta.py`
     - 从 `.kiro/specs/llm-execution-framework/requirements.md` 读取需求 1 至 5 和需求 8 的全部验收标准编号；用 `ast` 读取 `tests/test_*.py` 中全部测试函数的 docstring。
     - 检查：每个测试函数都有 docstring，并且 docstring 至少含一个 `需求号.条号` 编号；全部编号的并集包含需求 1 至 5 和需求 8 的每一条。失败信息列出缺少的编号。
     - _Requirements: 7.6_
     - 设计：Testing Strategy「方法」「测试文件」
 
-  - [ ] 18.2 补齐测试覆盖
+  - [x] 18.2 补齐测试覆盖
     - 运行 `tests/test_meta.py`，为缺少的验收标准补写测试。只有需要 NVIDIA GPU、`127.0.0.1` 以外的网络或真实模型才能验证的标准（1.5），才留给集成测试。
     - 逐个阅读测试的 docstring，缺少"为什么重要"的说明时补上（AGENTS.md 第 9 节）。
     - _Requirements: 7.6_
     - 设计：Testing Strategy「覆盖矩阵」
 
-  - [ ] 18.3 编写并运行测试套件条件检查脚本（`tests/support/check_suite.py`）
+  - [x] 18.3 编写并运行测试套件条件检查脚本（`tests/support/check_suite.py`）
     - 脚本把工作区复制到临时目录（`git ls-files -co --exclude-standard` 列出的文件，保留可执行位），在副本中 `git init` 和 `git add`，用 `.venv-test` 的 Python 运行不带参数的 `pytest --junitxml=<文件>`。脚本先调用 `set_child_subreaper()`。
     - 运行条件：(a) 没有 `.env`；(b) `.env` 含任意内容（包括无效行和错误的值）；(c) 进程环境变量为 8 个 Config_Item 设置任意值，`HF_HOME` 指向放有哨兵文件的目录；(d) 脚本占用 `127.0.0.1:8000`；(e) 用 `unshare -rn` 在只有回环接口的网络命名空间中运行，系统不允许时在报告中写明"没有在断网环境中验证"；(f) 在副本中加一个临时测试，它启动一个长时间运行的子进程后失败。
     - 检查：(a) 至 (e) 退出码为 0、跳过数为 0（7.2），每次少于 60 秒（7.3），每个测试的结果相同（7.10）；`.env`、`.env.example` 和哨兵文件不变（7.11）；每次 pytest 退出后，包括 (f)，脚本没有存活的后代进程（7.12）；`.venv-test` 中找不到 `vllm` 和 `transformers`（7.2）。
@@ -477,7 +477,7 @@
     - _Requirements: 7.2, 7.3, 7.10, 7.11, 7.12_
     - 设计：Testing Strategy「隔离」「时间预算」
 
-- [ ] 19. 检查点：文档与测试覆盖
+- [x] 19. 检查点：文档与测试覆盖
   - 确认全部测试通过；有问题时询问用户。
   - 按 Overview 中检查点的步骤记录和提交。
 

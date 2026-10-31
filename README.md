@@ -1,0 +1,220 @@
+# llm-execution-framework
+
+本项目是一个 Python LLM 执行框架（下文称 Framework）。Framework 从 `.env` 读取配置，从 Hugging Face Hub 自动下载模型和权重，启动你选择的推理后端（Backend），并在本机提供 OpenAI 兼容的 HTTP 接口。
+
+第一版支持两个 Backend：`vllm`（vLLM）和 `transformers`（Hugging Face Transformers）。
+
+## 运行前提
+
+- 操作系统：Linux x86_64。不支持 Windows 和 macOS。
+- Python：3.11 至 3.14（包括 3.11 和 3.14）。`start.sh` 使用 `PATH` 中的 `python3`。
+- `vllm` 后端需要 NVIDIA GPU。启动时要有约 70% 的显存空闲：`BACKEND_ARGS` 中没有 `--gpu-memory-utilization` 时，Framework 向 vLLM 传入 `--gpu-memory-utilization 0.7`。你可以用 `BACKEND_ARGS` 改变这个比例（见"常见错误"中的"GPU 显存不足"）。
+- `transformers` 后端可以在没有 NVIDIA GPU 的机器上用 CPU 运行。
+- 第一次运行时要能访问网络：`start.sh` 用 pip 安装依赖（`vllm` 后端要下载数 GB 的包），Framework 从 Hugging Face Hub 下载模型（默认模型约 1 GB）。
+
+## 第一次使用
+
+1. 在项目根目录运行 `cp .env.example .env`，把 `.env.example` 拷贝为 `.env`。
+2. 编辑 `.env`。没有 NVIDIA GPU 时，把 `BACKEND` 改为 `transformers`。`MODEL_ID` 指定的模型需要申请访问权限时，填写 `HF_TOKEN`。全部配置项见下面的"配置项"。
+3. 在项目根目录运行 `./start.sh`。Backend 进入 Ready 状态（已加载模型，可以处理请求）时，终端输出 API_Base_URL 和模型名称，例如：
+
+   ```text
+   [llm-framework] Service 已就绪：API_Base_URL=http://127.0.0.1:8000/v1，模型名称=Qwen/Qwen2.5-0.5B-Instruct
+   ```
+
+`start.sh` 不要求你输入任何内容。它按顺序执行 6 个步骤，每个步骤开始时输出一行 `[start.sh] 第 N 步：<名称>`：
+
+1. 检查 Env_File（`.env` 是否存在）。
+2. 检查 Python 版本。
+3. 准备 Project_Venv（项目根目录的 `.venv/`）。
+4. 确定所选 Backend（按 `BACKEND` 的值）。
+5. 安装依赖。`BACKEND` 和依赖声明都与上一次成功安装时相同时，不运行 pip，不访问网络。
+6. 启动 Framework。Framework 下载模型，启动 Backend 和 Service。
+
+第 1 至 5 步中任何一步失败时，`start.sh` 输出 `[start.sh] 第 N 步（<名称>）失败：<原因>`，以退出码 1 结束，不执行后续步骤。
+
+要停止 Framework，在终端中按 `Ctrl+C`（或向 `start.sh` 的进程发送 `SIGTERM`）。Framework 停止 Backend 和它的全部子进程，在 30 秒内以退出码 0 结束。
+
+## 配置项
+
+全部配置写在项目根目录的 `.env` 中，每行一个 `KEY=VALUE`。进程环境变量中有同名的 KEY 时（包括值为空字符串），Framework 使用环境变量的值。值去掉两端空白后是空字符串时，这个配置项"为空"。
+
+| 配置项 | 含义 | 是否必填 | 为空时 |
+|---|---|---|---|
+| `HF_TOKEN` | Hugging Face 访问令牌（token），用于下载需要申请访问权限的模型。Framework 不输出它的值：终端中用 `***` 代替。 | 选填 | 以匿名方式访问 Hugging Face Hub，不使用本机上以其他方式保存的 token |
+| `HF_ENDPOINT` | Hugging Face Hub 的镜像地址，例如 `https://hf-mirror.com`。 | 选填 | 使用 `https://huggingface.co` |
+| `HF_HOME` | 模型缓存目录（Model_Cache 位于这个目录下）。路径中不能有 `@`（`transformers` 后端不支持）。 | 选填 | 使用 Hugging Face 的默认缓存目录（通常是 `~/.cache/huggingface`） |
+| `MODEL_ID` | 要下载和运行的 Hugging Face 模型仓库名称，例如 `Qwen/Qwen2.5-0.5B-Instruct`。它也是 API 中的模型名称。 | 必填 | Framework 输出 `MODEL_ID 为空`，以非零退出码结束 |
+| `BACKEND` | Backend 名称：`vllm` 或 `transformers`。区分大小写。 | 必填 | Framework 输出 `BACKEND 为空`，以非零退出码结束 |
+| `BACKEND_ARGS` | 直接传给 Backend 的额外命令行参数，例如 `--max-model-len 4096`。按 POSIX shell 的引号和转义规则拆分，不展开变量、通配符和命令替换。 | 选填 | 不传额外参数（`vllm` 后端仍传入 `--gpu-memory-utilization 0.7`） |
+| `HOST` | Service 监听的网络地址。必须是 IPv4 地址（例如 `127.0.0.1`、`0.0.0.0`）或 IPv6 地址（例如 `::1`、`::`）。不能是主机名（例如 `localhost`），也不能带区域标识（例如 `fe80::1%eth0`）。 | 选填 | 使用 `127.0.0.1` |
+| `PORT` | Service 监听的端口，1 至 65535 的整数。 | 选填 | 使用 `8000` |
+
+Framework 启动后先在终端输出全部配置项的生效值（每行一个 `KEY=VALUE`），然后才下载模型。
+
+## 调用示例
+
+下面的示例使用 `.env.example` 中的值：API_Base_URL 为 `http://127.0.0.1:8000/v1`，模型名称为 `Qwen/Qwen2.5-0.5B-Instruct`。如果你改了 `HOST`、`PORT` 或 `MODEL_ID`，请把示例中的地址和模型名称换成 Framework 在终端输出的 API_Base_URL 和模型名称（Ready 行中的值）。
+
+用 `curl` 调用：
+
+```bash
+curl http://127.0.0.1:8000/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{"model": "Qwen/Qwen2.5-0.5B-Instruct", "messages": [{"role": "user", "content": "你好，请用一句话介绍你自己。"}]}'
+```
+
+用 Python `openai` 客户端调用。先安装 `openai` 包：
+
+```bash
+pip install openai
+```
+
+```python
+from openai import OpenAI
+
+# Service 没有身份认证，api_key 可以是任意字符串。
+client = OpenAI(base_url="http://127.0.0.1:8000/v1", api_key="unused")
+reply = client.chat.completions.create(
+    model="Qwen/Qwen2.5-0.5B-Instruct",
+    messages=[{"role": "user", "content": "你好，请用一句话介绍你自己。"}],
+)
+print(reply.choices[0].message.content)
+```
+
+Service 提供以下接口：
+
+- `GET /v1/models`：返回只有一个模型（名称等于 `MODEL_ID`）的模型列表。
+- `POST /v1/chat/completions`：支持非流式和流式（`"stream": true`）。请求中的 `model` 必须等于 `MODEL_ID`，否则 Service 返回 404 错误。
+
+## 切换 Backend
+
+1. 把 `.env` 中 `BACKEND` 的值改为另一个已登记的名称（第一版为 `vllm` 或 `transformers`）。
+2. `BACKEND_ARGS` 中的参数会直接传给 Backend。请把 `BACKEND_ARGS` 改为新 Backend 接受的参数，或者清空它。例如 `--max-model-len` 是 vLLM 的参数，`transformers serve` 不接受。
+3. 重新运行 `./start.sh`。`start.sh` 在 `.venv/` 中安装新 Backend 的依赖，然后启动 Framework。`HOST` 和 `PORT` 不变时，API_Base_URL 也不变。
+
+两个 Backend 的回复内容可以不同。另外，`transformers` 后端有以下差异：请求中有 `n`、`max_completion_tokens`、`stream_options`、`response_format`、`user` 等字段时返回错误；回复中的 `model` 字段是本地模型目录的路径。
+
+## 增加新的 Backend_Adapter
+
+Backend_Adapter 是适配层中对应一个 Backend 的适配器。增加一个新的 Backend 时，不需要修改 `start.sh`、`llm_framework/config.py` 和 `llm_framework/downloader.py`。
+
+1. 实现新的 Backend_Adapter，并为它指定唯一名称。新建文件 `llm_framework/backends/<名称>_adapter.py`，参考 `llm_framework/backends/vllm_adapter.py` 写一个类：
+   - 类属性 `name` 是唯一名称，例如 `name = "mybackend"`。
+   - 方法 `launch_spec(model_dir, model_id, port, backend_args)` 返回 `llm_framework/backends/base.py` 中的 `LaunchSpec`：`argv` 是启动 Backend 的命令行；`upstream_model` 是转发请求时 `model` 字段使用的值；`health_path` 是 Backend 就绪时返回 200 的路径（默认 `/health`）。
+   - Backend 只能监听 `127.0.0.1:<port>`，并提供 OpenAI 兼容的 `POST /v1/chat/completions`。它只从 `model_dir` 加载模型。
+   - 这个文件只导入 Python 标准库，不导入 Backend 的包：`start.sh` 在安装依赖之前就要导入它。
+2. 在 Adapter_Registry 中登记新的 Backend_Adapter。修改 `llm_framework/registry.py`，加入 `DEFAULT_REGISTRY.register(<新的类>())`。`tests/test_registry.py` 检查默认只登记了 `vllm` 和 `transformers`，所以也要修改这个测试。
+3. 声明新 Backend 的依赖。在第 1 步的 `llm_framework/backends/<名称>_adapter.py` 中设置类属性 `requirements`，例如 `requirements = ("mybackend==1.2.3",)`。`BACKEND` 等于新名称时，`start.sh` 安装 `huggingface_hub==2.3.0` 和这些依赖。
+4. 在 `.env` 中把 `BACKEND` 设为新名称，然后运行 `./start.sh`。
+
+## 测试
+
+在项目根目录运行以下命令，安装 Test_Suite 所需的依赖（包括 pytest）：
+
+```bash
+python3 -m venv .venv-test
+source .venv-test/bin/activate
+pip install -r requirements-test.txt
+```
+
+运行 Test_Suite（单元测试）：
+
+```bash
+pytest
+```
+
+运行 Test_Suite 不需要 NVIDIA GPU、网络连接和模型文件，也不读写 `.env`。测试只使用回环地址，要求本机启用 IPv6 回环地址 `::1`（Linux 默认启用）。
+
+运行 Integration_Test（使用真实 Backend 和真实模型的测试）：
+
+```bash
+pytest -m integration
+```
+
+运行 Integration_Test 需要 NVIDIA GPU、网络连接和项目根目录的 `.env`。它通过 `start.sh` 先后以 `vllm` 和 `transformers` 启动 Framework，下载和加载真实模型。
+
+建议在第一次运行 `pytest -m integration` 之前，先在项目根目录手动运行一次 `./start.sh`，等它完成依赖安装和模型下载（看到 Ready 行）后按 `Ctrl+C` 停止。原因：Integration_Test 要求每次运行在 1800 秒内完成，这个时限包括依赖安装和模型下载的时间。第一次安装 `vllm` 后端的依赖要下载数 GB 的包，网络慢时可能超过这个时限。
+
+## 常见错误
+
+### `.env` 不存在
+
+终端输出：
+
+```text
+[start.sh] 第 1 步：检查 Env_File
+[start.sh] 第 1 步（检查 Env_File）失败：没有找到 .env。请在项目根目录运行 cp .env.example .env，编辑 .env 后重新运行 ./start.sh。
+```
+
+处理步骤：
+
+1. 在项目根目录运行 `cp .env.example .env`。
+2. 编辑 `.env`。
+3. 重新运行 `./start.sh`。
+
+### Hugging Face Hub 返回 401 或 403
+
+终端输出（`401` 也可能是 `403`）：
+
+```text
+[llm-framework] 下载失败：HF_Hub 拒绝访问模型 Qwen/Qwen2.5-0.5B-Instruct（HTTP 401）。请检查：
+  1. HF_TOKEN 是否已填写且有效；
+  2. HF_TOKEN 对应的账号是否已获得该模型的访问权限；
+  3. MODEL_ID 是否拼写正确。
+```
+
+处理步骤：
+
+1. 确认 `.env` 中的 `HF_TOKEN` 已填写且有效。
+2. 如果模型需要申请访问权限，用 `HF_TOKEN` 所属的 Hugging Face 账号登录，在该模型的页面申请访问权限。
+3. 获得批准后，重新运行 `./start.sh`。
+
+### 端口被占用
+
+终端输出（`8000` 是 `PORT` 的值）：
+
+```text
+[llm-framework] 无法监听：HOST=127.0.0.1，PORT=8000（原因：Address already in use）。
+```
+
+处理步骤（任选一种）：
+
+- 把 `.env` 中的 `PORT` 改为没有被占用的端口，然后重新运行 `./start.sh`。
+- 结束占用该端口的进程，然后重新运行 `./start.sh`。用 `ss -ltnp 'sport = :8000'` 查看占用 8000 端口的进程。
+
+### GPU 显存不足
+
+vLLM 启动时检查空闲显存。显存不足时，vLLM 在终端输出错误并退出，然后 Framework 输出 Backend 的退出状态。vLLM 的错误信息来自 vLLM 自身，不同版本的文字可能不同。下面是 vLLM 0.32.0 的两种常见输出（[vLLM 源代码](https://github.com/vllm-project/vllm/blob/v0.32.0/vllm/v1/worker/utils.py)），`<...>` 是会变化的内容：
+
+```text
+ValueError: Free memory on device <设备> (<空闲>/<总量> GiB) on startup is less than desired GPU memory utilization (0.7, <需要> GiB). Decrease GPU memory utilization or reduce GPU memory used by other processes.
+torch.OutOfMemoryError: CUDA out of memory. <...>
+[llm-framework] 错误：Backend_Process 已退出（退出码 <N>）。
+```
+
+第一行表示启动时的空闲显存少于"总显存 × 显存比例"。第二行表示加载模型或分配缓存时显存不够。
+
+处理步骤（任选一种或组合使用）：
+
+- 把 `MODEL_ID` 改为参数量更少的模型。
+- 在 `BACKEND_ARGS` 中加入减少显存占用的参数，例如 vLLM 的 `--max-model-len 4096`。
+- 在 `BACKEND_ARGS` 中用 `--gpu-memory-utilization` 调整 vLLM 使用的显存比例，例如 `BACKEND_ARGS=--gpu-memory-utilization 0.5`。`BACKEND_ARGS` 中没有这个参数时，Framework 传入 `0.7`。第一行错误出现时，减小这个比例，或结束其他占用显存的进程（用 `nvidia-smi` 查看）。
+
+修改 `.env` 后，重新运行 `./start.sh`。
+
+## 安全与局域网访问
+
+- Service 没有身份认证。任何能连接到 Service 的程序都可以调用它。
+- `HOST` 为 `127.0.0.1` 或 `::1` 时，只有本机可以访问 Service。`.env.example` 的默认值是 `127.0.0.1`。
+- `HOST` 设为 `0.0.0.0` 后，任何能通过 IPv4 网络连接到本机 `PORT` 端口的机器都可以不经认证调用 Service。
+- `HOST` 设为 `::` 后，任何能通过 IPv4 或 IPv6 网络连接到本机 `PORT` 端口的机器都可以不经认证调用 Service。
+- 只在你信任的网络中把 `HOST` 设为 `0.0.0.0` 或 `::`。
+
+`HOST` 为 `0.0.0.0` 或 `::` 时，局域网内的其他机器用 `http://<本机局域网 IP>:<PORT>/v1` 访问 Service。`HOST` 为 `::` 并且使用本机的 IPv6 地址时，写成 `http://[<本机局域网 IP>]:<PORT>/v1`。
+
+查看本机局域网 IP 的命令：
+
+```bash
+hostname -I
+```
