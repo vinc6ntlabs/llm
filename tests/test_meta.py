@@ -13,9 +13,6 @@ REQUIREMENTS = PROJECT_ROOT / ".kiro" / "specs" / "llm-execution-framework" / "r
 TESTS_DIR = PROJECT_ROOT / "tests"
 # 需求 6 的 README 内容和需求 7 的测试结构不全由单个测试函数覆盖（设计「覆盖矩阵」）。
 CHECKED_REQUIREMENTS = (1, 2, 3, 4, 5, 8)
-# 只能用 127.0.0.1 以外的网络验证的验收标准（7.6 允许只由 Integration_Test 覆盖）：
-# 1.5 要查询 Hugging Face Hub 上默认模型的元数据。它由 tests/test_integration.py（任务 20.1）覆盖。
-INTEGRATION_ONLY = {"1.5"}
 # `需求号.条号`。前后不能紧接数字或 `.`，所以 IP 地址（127.0.0.1）和版本号（0.32.0）不算编号。
 _CRITERION = re.compile(r"(?<![\d.])(\d+)\.(\d+)(?![\d.])")
 
@@ -53,7 +50,8 @@ def _test_functions():
 
 def test_every_test_names_its_criteria_and_all_criteria_are_covered():
     """验证 7.6：每个测试函数都有 docstring 并写出至少一个 `需求号.条号` 编号；
-    全部编号的并集包含需求 1 至 5 和需求 8 的每一条验收标准（INTEGRATION_ONLY 中的除外）。
+    全部编号的并集包含需求 1 至 5 和需求 8 的每一条验收标准。只能用外网验证的 1.5
+    由 tests/test_integration.py 覆盖（7.6 允许），它的 docstring 也在检查范围内。
 
     docstring 中的编号是验收标准与测试之间唯一的对应关系。没有编号的测试，评审时不知道它保护哪条规则；
     某条验收标准没有任何测试时，改坏这条规则的修改不会被 pytest 发现。失败信息列出缺少的编号。
@@ -61,8 +59,6 @@ def test_every_test_names_its_criteria_and_all_criteria_are_covered():
     criteria = _criteria()
     # requirements.md 的格式变化会使上面的解析什么也读不到，这时检查会空洞地通过。
     assert {"1.1", "1.19", "2.15", "3.13", "4.15", "5.10", "8.7"} <= criteria
-    assert INTEGRATION_ONLY <= criteria
-    criteria -= INTEGRATION_ONLY
     functions = _test_functions()
     assert functions
 

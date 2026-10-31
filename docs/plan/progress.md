@@ -298,3 +298,52 @@ spec：`.kiro/specs/llm-execution-framework/`（requirements.md、design.md、ta
 
 - (e) 没有在断网环境中验证（见上）。
 - 第 7 阶段记录的代理变量问题仍然存在，没有修改（`child_env()` 保留代理变量；见"检查点 16"的遗留问题）。
+
+
+## 任务 20.1：集成测试代码（`tests/test_integration.py`）
+
+### 改动
+
+- `tests/test_integration.py`（新文件）：模块级 `pytestmark = pytest.mark.integration`，有两个测试。
+  - `test_default_model_requirements`（1.5）：匿名调用 `model_info(<Env_Example 的 MODEL_ID>, token=False)`，检查 `gated is False`、`private is False`、`safetensors.total <= 1_000_000_000`，并输出这三个值。
+  - `test_both_backends`（7.9、7.13、3.7、4.4、4.13、6.11、1.5）：先 `vllm`、后 `transformers` 各运行一次 `./start.sh`。环境变量是 `ORIGINAL_ENVIRON` 加上 `BACKEND`、Env_Example 的 `MODEL_ID` 和 `BACKEND_ARGS`；用 `start_new_session=True` 启动；一个线程逐行读取合并的 stdout 和 stderr，直到 Ready 行（模型名称必须等于 `MODEL_ID`）。每次运行：原样运行 README 的 curl 示例和 Python 示例，检查 `choices[0].message.content` 是非空字符串；API_Base_URL 不是 `http://127.0.0.1:8000/v1` 时，按 6.5 替换示例中的地址，并输出一行说明；用 `openai` 客户端发送一次流式请求，读到流结束；检查从启动到完成检查不超过 1800 秒；向 start.sh 的 PID 发送 SIGTERM，最多等待 35 秒，检查退出码为 0、没有存活的后代进程。任何一步失败或超过 1800 秒时，用 SIGKILL 结束这次运行的全部进程，测试失败，不运行下一个 Backend。最后检查两次运行的 API_Base_URL 相同。测试输出 start.sh 的每一行、每一步的用时和 nvidia-smi 报告的显存，供任务 20.2 的报告使用。
+- `tests/test_meta.py`：删除 `INTEGRATION_ONLY = {"1.5"}`（检查点 19 的设计决定 1）。现在 1.5 也必须出现在某个测试的 docstring 中。`test_integration.py` 的两个测试都写了 1.5。
+
+IDE 重启前的草稿已有上面的大部分内容。这次检查后修改了以下几处：
+
+1. Python 示例的检查。草稿只检查示例的输出不为空。`content` 为 `None` 时，示例输出 `None`，草稿的检查也通过。现在用一个小的运行程序：它用 `exec` 原样执行 README 的 Python 示例，然后在最后一行输出示例中 `reply.choices[0].message.content` 的 JSON。测试检查这个值是非空字符串。
+2. `wait_ready()` 只检查新收到的行。草稿每收到一行就重新检查全部行：有 n 行时约做 n²/2 次匹配，而 vLLM 和进度条会输出数千行。
+3. `nvidia-smi` 加 30 秒时限。Ready 之后的那次查询在 1800 秒的时限之内，nvidia-smi 不响应时测试不会一直等待。
+4. curl 示例和 Python 示例的输出按 UTF-8 解码（`errors="replace"`），与读取 start.sh 输出的方式相同，不依赖本机的 locale。
+5. 流式请求的 `openai` 客户端用 `with` 关闭。
+6. 输出从 SIGTERM 到退出的用时。先输出"从启动到完成检查"的用时，再检查 1800 秒的时限。
+7. docstring 和注释。`test_both_backends` 写明 3.7 中由它检查的部分：两次运行的 API_Base_URL 相同，同一个请求在两个 Backend 上都得到回复。`GET /v1/models` 由 Service 自己回答，不经过 Backend，由 `test_framework_e2e.py::test_switching_backend_keeps_api_base_url` 检查。`STOP_LIMIT_S` 的注释写明：35 秒只用于发现不退出的情况，4.9 的 30 秒时限由 `test_framework_e2e.py` 检查。
+
+### 验证
+
+- `.venv-test/bin/pytest -q`：166 个通过，2 个 deselected（`test_integration.py` 的两个测试，7.8），0 个跳过，pytest 报告 44.79 秒，墙钟 45.10 秒（7.3）。
+- `.venv-test/bin/pytest -m integration --collect-only -q`：收集到 `test_default_model_requirements` 和 `test_both_backends`，166 个 deselected，没有导入错误。
+- `tests/test_meta.py` 通过：删除 `INTEGRATION_ONLY` 之后，1.5 由 `test_integration.py` 的 docstring 覆盖。
+- 在 pytest 会话中做了一次性检查：`tests.test_integration` 使用的 `ORIGINAL_ENVIRON` 与 conftest 插件中的是同一个对象，保留了启动 pytest 时设置的环境变量，不含会话临时 `HF_HOME`。
+- 用 `/tmp` 中的临时脚本（不在仓库中）检查测试代码本身。这个检查不需要 GPU 和网络，21 项预期全部满足：
+  - 对进程内的 Fake_Backend 服务运行 `_check_service`（README 的地址按 6.5 替换）：curl 示例、Python 示例和流式请求（5 个数据块）都通过；回复内容为空字符串时失败。
+  - Fake_Backend 回复 `content: null` 时，草稿的检查方式通过（确认了上面第 1 条的缺陷）；新的运行程序输出 `null`，检查失败。
+  - `READY_RE` 能从 README 中的 Ready 行取出 API_Base_URL 和模型名称；行首有进度条残余、地址是 IPv6 时也能取出。
+  - 用 bash 脚本代替 `./start.sh`：3000 行输出之后的 Ready 行在 0.02 秒内找到；带 `trap 'exit 0' TERM` 的脚本在 SIGTERM 后以 0 退出，没有遗留进程；留下 `sleep 300 &` 的脚本使 `stop()` 失败，`kill()` 之后没有遗留进程；Ready 之前以 3 退出时，失败信息包含"退出码 3"；时限改为 2 秒时，在 2.00 秒失败，`kill()` 之后没有遗留进程。
+  - 用替身代替 `StartScript` 运行 `test_both_backends`：两次都通过时，按 vllm、transformers 的顺序启动和停止；vllm 失败时只调用 `kill()`，不启动 transformers；SIGTERM 后退出码为 1 时失败，不启动 transformers；两次的 API_Base_URL 不同时失败。
+- 没有运行真实的集成测试（任务 20.2 的内容）。测试与真实 vLLM、transformers serve 之间的问题（例如 Ready 用时、回复格式、停止用时）还没有验证。
+- `git diff --check` 没有报告问题。
+
+### 设计决定（设计没有写明的细节）
+
+1. Python 示例由运行程序用 `exec` 原样执行，然后读取示例中的 `reply` 变量。README 示例的文字不变（只有 API_Base_URL 不是 README 中的地址时，按 6.5 替换地址）。README 中的变量名 `reply` 改变时，这个测试会失败。
+2. `test_both_backends` 也检查 SIGTERM 之后的退出码为 0（4.9 规定的退出码）。原因：退出码不为 0 说明停止流程有问题，这时不应开始下一次运行。本测试最多等待 35 秒，不检查 4.9 的 30 秒时限。
+3. `HOST` 和 `PORT` 取自 Env_File：任务原文和 7.9 只用环境变量设置 `BACKEND`、`MODEL_ID` 和 `BACKEND_ARGS`。Env_File 的 `HOST` 或 `PORT` 不是 Env_Example 的值时，6.11 的前提不成立。这时测试按 6.5 替换示例中的地址，并在输出中写出这一点。
+4. `test_default_model_requirements` 在测试进程中运行。conftest 删除了 `HF_ENDPOINT`，所以它访问 `https://huggingface.co`（Env_Example 的 `HF_ENDPOINT` 为空）。本机不能直接访问 huggingface.co 时，这个测试因无法连接而失败。
+
+### 给任务 20.2 的说明和遗留问题
+
+- pytest 捕获测试的输出（start.sh 的每一行、用时、显存），只在测试失败时显示。写报告时，可以用 `.venv-test/bin/pytest -m integration -s` 实时显示输出，或用 `-rP` 使通过的测试也显示输出。
+- `.venv/.llm-framework/install-record` 现在记录的 Backend 是 `vllm`。所以 `transformers` 那次运行的第 5 步会运行 pip，这段时间计入那次运行的 1800 秒。
+- 检查点 16 记录的代理变量问题也可能影响集成测试：运行 `pytest -m integration` 时如果设置了 `http_proxy` 等变量，而 `no_proxy` 中没有 127.0.0.1，README 示例和 `openai` 客户端发往 127.0.0.1 的请求可能被发给代理。当前环境没有设置代理变量。
+- `/tmp` 中有 7 个 `llm-framework-test-hf-home-*` 目录，创建时间是 2026-10-29 至 2026-10-31，不是本任务产生的（可能来自以前被中断的测试会话）。没有删除。
