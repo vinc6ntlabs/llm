@@ -372,3 +372,68 @@ IDE 重启前的草稿已有上面的大部分内容。这次检查后修改了�
 - 第一次安装依赖和下载模型的用时没有测量：本任务开始前，依赖和模型已经在本机上。
 - Install_Record 现在记录 `transformers`。下一次以 `BACKEND=vllm` 运行 `./start.sh` 时，第 5 步会运行一次 pip。
 - 停止 vLLM 时，vLLM 自己的日志中可能有 WARNING（force killing EngineCore）和 ERROR（`EngineDeadError` traceback）。这些行来自 vLLM 的停止流程，Framework 的退出码为 0。本任务没有修改代码或 README。
+
+## 任务 21：最终检查点
+
+### 改动
+
+- `docs/test/integration-test-report.md`：末尾增加"最终检查点的确认运行"一节。没有改写报告的其他部分。
+- `docs/plan/progress.md`：增加本节。
+- `.kiro/specs/llm-execution-framework/tasks.md`：任务 20、20.1、20.2 和 21 标为 `[x]`。20 至 20.2 的状态由协调者在任务 20.2 之后更新，以前没有提交。
+- 没有修改代码、requirements.md 和 design.md。
+
+### 验证
+
+- 代码版本 `cc633d1`（代码与 `219b667` 相同）。运行前没有遗留进程，8000 端口空闲，已用显存 180 MiB、空闲 15,657 MiB（总量 16,303 MiB）。
+- `.venv-test/bin/pytest -q -rs`：166 个通过，2 个 deselected，0 个跳过，pytest 报告 42.53 秒，墙钟 42.81 秒（7.3）。
+- `.venv-test/bin/pytest -m integration -s -v`：2 个通过，166 个 deselected，0 个跳过，pytest 报告 37.20 秒，退出码 0。
+  - `vllm`：25.0 秒到 Ready，25.6 秒完成检查。`transformers`：7.4 秒到 Ready，8.9 秒完成检查。两次的第 5 步都运行了 pip，没有安装包。
+  - 两次的 curl 示例、Python 示例和流式请求都通过。两次的 API_Base_URL 都是 `http://127.0.0.1:8000/v1`。
+  - SIGTERM 后分别在 0.5 秒、0.6 秒后以退出码 0 退出，没有存活的后代进程。
+  - 详见 `docs/test/integration-test-report.md` 的"最终检查点的确认运行"。
+- 运行后没有遗留进程，8000 端口空闲，已用显存回到 180 MiB。`.env`、`.env.example` 没有改变。
+- 为核对"需要用户决定的问题"第 1 条，用 `.venv` 中 vLLM 0.32.0 的 `FlexibleArgumentParser` 做了一次检查。检查不使用 GPU，在 `/tmp` 中运行，不在仓库中留下文件。结果见该条。
+
+### 最终结果
+
+- tasks.md 的任务 1 至 21 全部完成。没有可选任务。
+- `pytest` 和 `pytest -m integration` 全部通过，没有跳过的测试。
+- 在本机（RTX 5070 Ti）使用 Env_Example 的 `MODEL_ID` 和 `BACKEND_ARGS` 时，`vllm` 和 `transformers` 两个 Backend 都能启动，并正确回答 README 中的请求。
+
+### 遗留问题
+
+#### 仍未验证的内容
+
+1. 设计"未核实的内容"第 3 条：vLLM 在 `HF_HUB_OFFLINE=1` 时是否访问其他网络服务（例如使用统计）。集成测试不监视 Backend 的网络连接。
+2. 第 4 条：`hf_xet` 传输层出错时的异常类型。两次集成测试都没有下载文件，也没有下载错误。
+3. 第 6 条：其他机器上 `::` 的双栈行为。需要一台不允许关闭 `IPV6_V6ONLY` 的机器。
+4. 第 2 条只对本机的默认配置验证：vLLM 选择 `FLASH_ATTN`，没有在运行时编译 FlashInfer kernel。其他模型或参数使 vLLM 选择 FlashInfer 时，没有测试。
+5. 7.13 的失败分支（`vllm` 那次失败或超过 1800 秒时结束它的全部进程，不运行 `transformers`）没有在真实 Backend 上出现：任务 20.2 和本任务中 `vllm` 那次都通过了。只有任务 20.1 用替身验证了这个分支。
+6. 没有测量第一次安装依赖和下载模型的用时（设计"发现的需求问题"第 7 条）：任务 20.2 开始前，依赖和模型已经在本机上。
+7. `tests/support/check_suite.py` 的条件 (e)（断网）没有在本机运行：本机的 AppArmor 设置使 `unshare -rn` 失败（检查点 19）。
+
+#### 设计文档与实现的差异
+
+design.md 没有同步以下差异。实现和测试按下面的方式处理。
+
+1. Property 11 与 3.12：Property 11 要求 `BACKEND_ARGS` 拆分得到的参数（L 段）紧跟模型路径。按 3.12，vllm 适配器在模型路径和 L 段之间放入默认的 `--gpu-memory-utilization 0.7`。`test_property_11_backend_args_round_trip` 按 3.12 检查（检查点 7）。
+2. `Supervisor.__init__`：design.md 的签名是 `(spec, env, timeouts)`。实现增加 `internal_port` 参数，`app.main` 把同一个端口传给 `adapter.launch_spec()` 和 `Supervisor`（第 5 阶段决定 1）。
+3. 集成测试的环境变量：设计写"当前环境"。conftest 在导入时删除 Config_Item 和 `HF_*` 变量，并改了 `HF_HOME`，所以集成测试使用 conftest 保存的原始环境变量 `ORIGINAL_ENVIRON`。conftest 的网络守卫对带 `integration` 标记的测试不启用（任务 1.2、20.1）。
+4. `.incomplete` 文件：design.md 写"`.incomplete` 文件由库续传"。huggingface_hub 2.3.0 不续传：失败时删除临时文件，下一次重新完整下载这个文件。2.2 和 2.14 仍然满足（检查点 9 决定 10）。
+5. `HF_HUB_DISABLE_TELEMETRY=1`：design.md 没有这个变量。`ensure_model` 在导入 huggingface_hub 之前设置它，conftest 也设置它。它关闭 huggingface_hub 2.3.0 发往 `HF_ENDPOINT`、不带 token 的统计请求（2.3、7.2）。Backend_Process 继承这个变量（检查点 9 决定 1）。
+6. 增加了设计没有列出的三个测试文件：`tests/test_install_info.py`、`tests/test_process_tree.py`、`tests/support/check_suite.py`。`.env.example` 与 Config_Loader 一起创建，不在参考顺序的位置（tasks.md Overview）。
+7. 设计没有列出的情况，按以前记录的决定处理：`Content-Length` 无效时返回 400 `invalid_content_length`（检查点 11 决定 4）；`ensure_model` 抛出 `DownloadError` 以外的异常时，Python 输出 traceback，Framework 以 1 退出（检查点 14 决定 3）；Backend_Process 已经退出时，停止流程的第 1 步向剩余的后代进程发送 SIGTERM（第 5 阶段决定 4）。
+
+#### 需要用户决定的问题
+
+1. 下划线写法 `--gpu_memory_utilization` 不会关掉默认显存参数（设计"发现的需求问题"第 12 条）。3.12、3.13 只按连字符写法判断，所以 vllm 适配器仍传入 `--gpu-memory-utilization 0.7`，用户的参数排在它之后（`test_backend_args.py` 检查这一点）。本任务的检查：在 vLLM 0.32.0 的 `FlexibleArgumentParser` 中，`--gpu-memory-utilization 0.7 --gpu_memory_utilization 0.5` 和 `--gpu-memory-utilization 0.7 --gpu_memory_utilization=0.5` 都得到 0.5，vLLM 同时输出 `Found duplicate keys --gpu-memory-utilization`。所以用户的值生效，但用户会看到这一行。这个检查只用了解析器类和一个参数，没有运行完整的 `vllm serve`。如果要让下划线写法也关掉默认参数，需要修改 3.12、3.13。
+2. 停止 vLLM 时 vLLM 自己的输出：按 Ctrl+C（SIGINT）或发送 SIGTERM 后，vLLM 输出 WARNING "force killing remaining process EngineCore"，Python 的 `resource_tracker` 输出泄漏的 semaphore 的警告。任务 20.2 预先运行 `./start.sh`（用 SIGINT 停止）时，还有 ERROR 级别的 `EngineDeadError` traceback。这些行来自 Backend_Process；Framework 没有发送 SIGKILL，退出码为 0。README 没有说明这些行。是否在 README 中说明，由用户决定。
+3. 代理变量（检查点 16、19 的遗留问题，仍然存在）：`child_env()` 保留 `http_proxy` 等变量。设置了这些变量时，`test_framework_e2e.py` 中的 2 个测试失败；IDE 重启前的一次运行中，另一个测试超过 300 秒没有结束（没有重新复现）。集成测试中，README 示例和 `openai` 客户端发往 127.0.0.1 的请求也可能被发给代理。修复要改第 1 阶段的公用函数（删除代理变量，或设置 `NO_PROXY`），由用户决定。
+
+#### 其他
+
+1. `test_default_model_requirements` 需要直接访问 `https://huggingface.co`：conftest 删除了 `HF_ENDPOINT`，Env_Example 的 `HF_ENDPOINT` 为空。在不能直接访问 huggingface.co 的机器上，这个测试因无法连接而失败。
+2. `/tmp` 中有 7 个 `llm-framework-test-hf-home-*` 目录（2026-10-29 至 2026-10-31 创建），不是任务 20.2 和本任务产生的，没有删除。本任务的两个 pytest 会话结束后仍是 7 个。
+3. `.kiro/specs/llm-execution-framework/tasks.meta.json` 是任务工具新建的文件，没有加入 git。
+4. 任务 21 开始前，协调者发现一个不知道由谁启动的 Framework 实例，它已经运行了约 4 小时 41 分钟，经用户同意后停止。本任务开始时，没有 `start.sh`、`llm_framework`、vLLM 或 `transformers serve` 进程，8000 端口空闲。
+5. Install_Record 现在记录 `transformers`。下一次以 `BACKEND=vllm` 运行 `./start.sh` 时，第 5 步会运行一次 pip（本任务中约 2.9 秒，没有安装包）。

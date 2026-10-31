@@ -124,3 +124,37 @@ spec：`.kiro/specs/llm-execution-framework/`。本报告记录 tasks.md 任务 
 - 7.13 的失败分支（`vllm` 那次失败或超过 1800 秒时结束它的全部进程、不运行 `transformers`）没有在真实 Backend 上出现，因为 `vllm` 那次通过了。任务 20.1 用替身验证过这个分支。
 - 第一次安装依赖和下载模型的用时（设计"发现的需求问题"第 7 条）：本任务开始前，本机已经安装了依赖并下载了模型，所以没有测量。
 - 设计"未核实的内容"第 3、4、6 条（见上表）。
+
+## 最终检查点的确认运行
+
+tasks.md 任务 21 在当前代码上重新运行了两个命令。日期：2026-11-01。代码版本：`cc633d1`。`cc633d1` 只改了文档，代码与 `219b667` 相同。本任务没有修改代码。
+
+运行前：没有 `start.sh`、`llm_framework`、vLLM 或 `transformers serve` 进程；8000 端口没有进程监听；nvidia-smi 报告已用 180 MiB、空闲 15,657 MiB（总量 16,303 MiB）；没有设置代理变量和 `HF_*` 变量。Install_Record 记录的是 `transformers`（任务 20.2 的最后一次运行）。
+
+| 命令 | 结果 | 用时 |
+|---|---|---|
+| `.venv-test/bin/pytest -q -rs` | 166 个通过，2 个 deselected，0 个跳过，退出码 0 | pytest 报告 42.53 秒，墙钟 42.81 秒（7.3 的时限是 60 秒） |
+| `.venv-test/bin/pytest -m integration -s -v` | 2 个通过，166 个 deselected，0 个跳过，退出码 0 | pytest 报告 37.20 秒 |
+
+第二个命令由 `/tmp/llmfw-21/run.py`（不在仓库中）在新会话中后台运行。这个脚本与任务 20.2 的辅助脚本做相同的事：把 SIGINT 恢复为默认处理方式，把合并的 stdout 和 stderr 逐行写到日志，每行前面加上从启动起的秒数（下文的"日志时间"）。
+
+`test_default_model_requirements`（1.5）的结果与任务 20.2 相同：`gated=False`，`private=False`，`safetensors.total` 为 494,032,768。
+
+`test_both_backends` 的关键数据。表中的用时由测试测量，从启动 `start.sh` 开始计算；第 5 步的用时按日志时间计算。
+
+| 项目 | `vllm` | `transformers` |
+|---|---|---|
+| 第 5 步（安装依赖） | 运行了 pip（Install_Record 记录的是 `transformers`）。全部依赖已满足，没有安装包，约 2.9 秒 | 运行了 pip（Install_Record 已改为 `vllm`）。没有安装包，约 1.5 秒 |
+| 模型下载 | 0 个文件 | 0 个文件 |
+| 到 Ready 的用时 | 25.0 秒 | 7.4 秒 |
+| 从启动到完成检查（7.9 的时限是 1800 秒） | 25.6 秒 | 8.9 秒 |
+| curl 示例、Python 示例、流式请求 | 都通过。流式请求读到 39 个数据块 | 都通过。流式请求读到 19 个数据块 |
+| API_Base_URL | `http://127.0.0.1:8000/v1` | `http://127.0.0.1:8000/v1` |
+| SIGTERM 后 | 0.5 秒后退出，退出码 0，没有存活的后代进程 | 0.6 秒后退出，退出码 0，没有存活的后代进程 |
+| Ready 后的显存（已用 / 空闲 / 总量） | 11,436 / 4,401 / 16,303 MiB | 1,364 / 14,473 / 16,303 MiB |
+
+- 两次运行开始前，已用显存都是 180 MiB。两次的 API_Base_URL 相同（3.7），并等于 README 中的地址，所以测试没有替换示例中的地址。
+- vLLM 的日志：`non-default args` 中有 `'gpu_memory_utilization': 0.7`（vllm 适配器的默认参数，3.12）。目标显存 10.83 GiB，KV cache 9.18 GiB。注意力后端是 `FLASH_ATTN`。FlashInfer 预编译 kernel 缺失的 WARNING 仍然出现。`init engine` 用时 6.10 秒（任务 20.2 是 14.29 秒）。
+- 停止 vLLM 时，vLLM 仍输出 WARNING "force killing remaining process EngineCore" 和 `resource_tracker` 关于 1 个泄漏的 semaphore 的警告。本次没有 `EngineDeadError` traceback。
+- 运行后：没有遗留进程，8000 端口空闲，已用显存回到 180 MiB，没有计算进程。`/tmp` 中 `llm-framework-test-hf-home-*` 目录仍是 7 个。`.env` 和 `.env.example` 没有改变（conftest 的 SHA-256 检查，退出码为 0）。Install_Record 现在记录 `transformers`。
+- 没有失败，所以没有修改代码。

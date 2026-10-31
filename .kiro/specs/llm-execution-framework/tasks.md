@@ -481,8 +481,8 @@
   - 确认全部测试通过；有问题时询问用户。
   - 按 Overview 中检查点的步骤记录和提交。
 
-- [ ] 20. 集成测试（所有计划步骤完成后才运行）
-  - [ ] 20.1 编写 `tests/test_integration.py`
+- [x] 20. 集成测试（所有计划步骤完成后才运行）
+  - [x] 20.1 编写 `tests/test_integration.py`
     - 全部测试带 `@pytest.mark.integration`。
     - `test_default_model_requirements`：匿名调用 `model_info(<Env_Example 的 MODEL_ID>, token=False)`，检查 `gated` 和 `private` 为假，`safetensors.total` 不超过 1,000,000,000（1.5）。
     - `test_both_backends`：先 `vllm`、后 `transformers` 各运行一次 `./start.sh`。子进程环境用 conftest 净化之前保存的原始环境变量（不含 conftest 设置的临时 `HF_HOME`），加上 `BACKEND=<名称>`，`MODEL_ID` 和 `BACKEND_ARGS` 取 Env_Example 中的值；不修改 `.env`。用 `start_new_session=True` 启动，读输出直到 Ready 行，取得 API_Base_URL。
@@ -491,7 +491,7 @@
     - _Requirements: 1.5, 3.7, 4.4, 4.13, 6.11, 7.9, 7.13_
     - 设计：Testing Strategy「集成测试」
 
-  - [ ] 20.2 运行集成测试并记录结果
+  - [x] 20.2 运行集成测试并记录结果
     - 前提：本机有 NVIDIA GPU，启动时约 70% 的显存空闲；第一次运行会下载数 GB 的依赖（vLLM、torch、CUDA 库）和约 1 GB 的模型。
     - `.env` 不存在时运行 `cp .env.example .env`；不要修改已有的 `.env`。
     - 按 README 的建议，先在项目根目录运行一次 `./start.sh`，完成依赖安装和模型下载（7.9 的 1800 秒时限包括这两步）。它是长时间运行的命令：用后台进程运行，看到 Ready 行后发送 SIGINT，确认以退出码 0 结束。
@@ -501,7 +501,7 @@
     - _Requirements: 7.9, 7.13_
     - 设计：Testing Strategy「集成测试」；未核实的内容第 1、2、7 条
 
-- [ ] 21. 最终检查点
+- [x] 21. 最终检查点
   - 确认 `pytest` 和 `pytest -m integration` 全部通过；有问题时询问用户。
   - 在 `docs/plan/progress.md` 记录最终结果和遗留问题，提交代码，并通知用户。
 
