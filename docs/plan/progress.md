@@ -347,3 +347,28 @@ IDE 重启前的草稿已有上面的大部分内容。这次检查后修改了�
 - `.venv/.llm-framework/install-record` 现在记录的 Backend 是 `vllm`。所以 `transformers` 那次运行的第 5 步会运行 pip，这段时间计入那次运行的 1800 秒。
 - 检查点 16 记录的代理变量问题也可能影响集成测试：运行 `pytest -m integration` 时如果设置了 `http_proxy` 等变量，而 `no_proxy` 中没有 127.0.0.1，README 示例和 `openai` 客户端发往 127.0.0.1 的请求可能被发给代理。当前环境没有设置代理变量。
 - `/tmp` 中有 7 个 `llm-framework-test-hf-home-*` 目录，创建时间是 2026-10-29 至 2026-10-31，不是本任务产生的（可能来自以前被中断的测试会话）。没有删除。
+
+## 任务 20.2：运行集成测试并记录结果
+
+### 改动
+
+- `docs/test/integration-test-report.md`（新文件）：预先运行 `./start.sh` 的结果、`pytest -m integration` 的结果、运行环境和设计"未核实的内容"的状态。
+- 没有修改代码：集成测试没有失败。没有加入 `vllm download-kernels`。
+
+### 验证
+
+- 预先运行 `./start.sh`（`.env` 已存在，没有读取或修改）：所选 Backend 是 `vllm`。第 5 步没有运行 pip（Install_Record 与本次相同），没有下载模型（0 个文件）。27.4 秒到 Ready，Ready 后已用显存 11,436 MiB。SIGINT 后约 1.2 秒以退出码 0 结束。之后没有遗留进程，8000 端口空闲，已用显存回到 180 MiB。
+- `.venv-test/bin/pytest -m integration -s -v --durations=0`：2 个通过，166 个 deselected，pytest 报告 49.30 秒，退出码 0。
+  - `test_default_model_requirements`：`gated=False`，`private=False`，`safetensors.total` 为 494,032,768。
+  - `test_both_backends`：`vllm` 30.6 秒到 Ready，31.3 秒完成检查。`transformers` 13.0 秒到 Ready（其中 pip 安装 `accelerate` 1.15.0 用 7.0 秒），14.6 秒完成检查。两次的 curl 示例、Python 示例和流式请求都通过；SIGTERM 后都在 0.6 秒后以退出码 0 退出，没有存活的后代进程。两次的 API_Base_URL 都是 `http://127.0.0.1:8000/v1`。
+  - 之后没有遗留进程，8000 端口空闲，已用显存回到 180 MiB。`.env` 和 `.env.example` 没有改变（conftest 的 SHA-256 检查）。
+- `.venv-test/bin/pytest -q -rs`（集成测试之后）：166 个通过，2 个 deselected，0 个跳过，pytest 报告 44.42 秒，墙钟 44.76 秒（7.3）。
+- 设计"未核实的内容"：第 1、2、7 条已验证。第 2 条只对本机的默认配置验证：vLLM 输出 FlashInfer 预编译 kernel 缺失的警告，但注意力后端是 `FLASH_ATTN`，没有在运行时编译 kernel。第 5 条已在任务 15、16 验证。第 3、4、6 条仍未验证。详见报告。
+- 两个长时间运行的命令由 `/tmp/llmfw-it-20.2/` 中的辅助脚本在后台运行，日志也在这个目录中（不在仓库中）。两个 pytest 会话结束后，`/tmp` 中 `llm-framework-test-hf-home-*` 目录仍是 7 个：会话临时目录都已删除。
+
+### 遗留问题
+
+- 7.13 的失败分支没有在真实 Backend 上出现（`vllm` 那次通过了），只有任务 20.1 的替身验证。
+- 第一次安装依赖和下载模型的用时没有测量：本任务开始前，依赖和模型已经在本机上。
+- Install_Record 现在记录 `transformers`。下一次以 `BACKEND=vllm` 运行 `./start.sh` 时，第 5 步会运行一次 pip。
+- 停止 vLLM 时，vLLM 自己的日志中可能有 WARNING（force killing EngineCore）和 ERROR（`EngineDeadError` traceback）。这些行来自 vLLM 的停止流程，Framework 的退出码为 0。本任务没有修改代码或 README。
