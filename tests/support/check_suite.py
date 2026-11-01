@@ -11,9 +11,10 @@
 - (c) 进程环境变量为 8 个 Config_Item 设置任意值，`HF_HOME` 指向放有哨兵文件的目录；
 - (d) 本脚本占用 `127.0.0.1:8000`；
 - (e) 用 `unshare -rn` 在只有回环接口的网络命名空间中运行（系统不允许时报告"没有在断网环境中验证"）；
-- (f) 副本中多一个临时测试，它启动一个长时间运行的子进程后失败。
+- (f) 副本中多一个临时测试，它启动一个长时间运行的子进程后失败；
+- (g) 7.10 列出的 8 个代理变量都指向一个已关闭的本机端口（本脚本绑定这个端口，但不调用 `listen()`）。
 
-检查：(a) 至 (e) 退出码为 0、跳过数为 0（7.2），每次少于 60 秒（7.3），每个测试的结果相同（7.10）；
+检查：(a) 至 (e) 和 (g) 退出码为 0、跳过数为 0（7.2），每次少于 60 秒（7.3），每个测试的结果相同（7.10）；
 `.env`、`.env.example` 和哨兵文件不变（7.11）；每次 pytest 退出后（包括 (f)）本脚本没有存活的
 后代进程（7.12）；`.venv-test` 中找不到 `vllm` 和 `transformers`（7.2）。
 全部检查通过时以 0 退出，否则以 1 退出。
@@ -67,6 +68,11 @@ BAD_ENV = (b"HF_TOKEN=hf_CheckSuiteToken0123456789abc\n"
 BAD_CONFIG_ENV = {"HF_TOKEN": "hf_CheckSuiteToken0123456789abc",
                   "HF_ENDPOINT": "http://192.0.2.1:9", "MODEL_ID": "Org/Not-A-Model",
                   "BACKEND": "nope", "BACKEND_ARGS": '"', "HOST": "localhost", "PORT": "abc"}
+
+# (g)：7.10 列出的 8 个代理变量。与 tests/conftest.py 的 PROXY_VARS 相同。本脚本不导入 conftest：
+# 导入它会净化本脚本的环境变量。
+PROXY_VARS = ("http_proxy", "https_proxy", "all_proxy", "no_proxy",
+              "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY")
 
 # (f)：启动一个长时间运行的子进程，然后失败。
 LEFTOVER_TEST = '''"""check_suite.py 条件 (f) 的临时测试，只存在于工作区副本中。"""
@@ -269,6 +275,20 @@ def main() -> int:
         (copy / "tests" / "test_zz_check_suite_leftover.py").write_text(LEFTOVER_TEST,
                                                                          encoding="utf-8")
         run_pytest(run, copy, work, _base_env())
+        runs.append(run)
+
+        # (g)
+        run = Run("g", "8 个代理变量都指向已关闭的本机端口")
+        # 绑定但不调用 listen()：连接这个端口被拒绝，并且运行期间其他进程不能占用它。
+        closed = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            closed.bind(("127.0.0.1", 0))
+            proxy = f"http://127.0.0.1:{closed.getsockname()[1]}"
+            run.note = f"代理变量的值为 {proxy}"
+            run_pytest(run, fresh_copy("g"), work,
+                       {**_base_env(), **dict.fromkeys(PROXY_VARS, proxy)})
+        finally:
+            closed.close()
         runs.append(run)
     finally:
         _finish_leftovers()

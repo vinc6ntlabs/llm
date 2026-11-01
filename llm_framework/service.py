@@ -122,7 +122,12 @@ class Service:
         self.upstream_model: str | None = None
         self._thread: threading.Thread | None = None
         plan = resolve_bind(host)
-        self._server = _Server(plan, port, _handler_class(self))
+        try:
+            # _Server 在构造时按地址族创建 socket。内核没有 IPv6 时 socket(AF_INET6) 返回
+            # EAFNOSUPPORT（4.7）。这时还没有 self._server，所以不调用 server_close()。
+            self._server = _Server(plan, port, _handler_class(self))
+        except OSError as exc:
+            raise ServiceBindError(host, port, exc.strerror or str(exc)) from exc
         sock = self._server.socket
         try:
             if plan.v6only is not None:

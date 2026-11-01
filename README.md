@@ -8,7 +8,7 @@
 
 - 操作系统：Linux x86_64。不支持 Windows 和 macOS。
 - Python：3.11 至 3.14（包括 3.11 和 3.14）。`start.sh` 使用 `PATH` 中的 `python3`。
-- `vllm` 后端需要 NVIDIA GPU。启动时要有约 70% 的显存空闲：`BACKEND_ARGS` 中没有 `--gpu-memory-utilization` 时，Framework 向 vLLM 传入 `--gpu-memory-utilization 0.7`。你可以用 `BACKEND_ARGS` 改变这个比例（见"常见错误"中的"GPU 显存不足"）。
+- `vllm` 后端需要 NVIDIA GPU。启动时要有约 70% 的显存空闲：`BACKEND_ARGS` 中没有显存比例参数时，Framework 向 vLLM 传入 `--gpu-memory-utilization 0.7`。你可以用 `BACKEND_ARGS` 改变这个比例。显存比例参数的写法见"常见错误"中的"GPU 显存不足"。
 - `transformers` 后端可以在没有 NVIDIA GPU 的机器上用 CPU 运行。
 - 第一次运行时要能访问网络：`start.sh` 用 pip 安装依赖（`vllm` 后端要下载数 GB 的包），Framework 从 Hugging Face Hub 下载模型（默认模型约 1 GB）。
 
@@ -33,7 +33,23 @@
 
 第 1 至 5 步中任何一步失败时，`start.sh` 输出 `[start.sh] 第 N 步（<名称>）失败：<原因>`，以退出码 1 结束，不执行后续步骤。
 
-要停止 Framework，在终端中按 `Ctrl+C`（或向 `start.sh` 的进程发送 `SIGTERM`）。Framework 停止 Backend 和它的全部子进程，在 30 秒内以退出码 0 结束。
+## 停止 Framework
+
+要停止 Framework，在运行 `./start.sh` 的终端中按 `Ctrl+C`，或者向 `start.sh` 的进程发送 `SIGTERM`。Framework 先输出一行停止信息，然后停止 Backend_Process（Framework 启动的 Backend 进程）和它的全部子进程。按 `Ctrl+C` 时，停止信息是：
+
+```text
+[llm-framework] 收到 SIGINT，正在停止 Backend_Process。
+```
+
+发送 `SIGTERM` 时，这一行中的 `SIGINT` 是 `SIGTERM`。Framework 在收到信号后 30 秒内以退出码 0 结束。`start.sh` 结束后，你可以运行 `echo $?` 查看退出码。
+
+`BACKEND` 为 `vllm` 时，终端中还可能出现以下内容：
+
+- WARNING 级别的一行，其中有 `force killing remaining process EngineCore`。
+- Python `resource_tracker` 关于泄漏的 semaphore 的警告。
+- 用 SIGINT（`Ctrl+C`）停止时，有时还有 ERROR 级别的 `EngineDeadError` traceback。
+
+这些内容是 Backend_Process 和它的子进程输出的，不是 Framework 的输出。Framework 输出停止信息并以退出码 0 结束时，这些内容不表示停止失败。
 
 ## 配置项
 
@@ -82,6 +98,13 @@ reply = client.chat.completions.create(
 print(reply.choices[0].message.content)
 ```
 
+如果进程环境变量中设置了 `http_proxy`、`https_proxy`、`all_proxy`、`HTTP_PROXY`、`HTTPS_PROXY` 或 `ALL_PROXY`，上面的 `curl` 示例和 Python 示例可能把发往 Service 的请求发给代理。所以运行示例之前，要把 `127.0.0.1`、`::1` 和 `localhost` 加进 `no_proxy` 和 `NO_PROXY`。在运行示例的终端中运行以下命令。这两行命令保留 `no_proxy` 和 `NO_PROXY` 原有的值：
+
+```bash
+export no_proxy="${no_proxy:+$no_proxy,}127.0.0.1,::1,localhost"
+export NO_PROXY="${NO_PROXY:+$NO_PROXY,}127.0.0.1,::1,localhost"
+```
+
 Service 提供以下接口：
 
 - `GET /v1/models`：返回只有一个模型（名称等于 `MODEL_ID`）的模型列表。
@@ -124,7 +147,10 @@ pip install -r requirements-test.txt
 pytest
 ```
 
-运行 Test_Suite 不需要 NVIDIA GPU、网络连接和模型文件，也不读写 `.env`。测试只使用回环地址，要求本机启用 IPv6 回环地址 `::1`（Linux 默认启用）。
+运行 Test_Suite 不需要 NVIDIA GPU、网络连接和模型文件，也不读写 `.env`。运行 Test_Suite 的机器要满足以下前提，否则相关的测试失败（不会跳过）：
+
+- 本机启用了 IPv6 回环地址 `::1`（Linux 默认启用）。测试只使用回环地址，其中一些测试使用 `::1`。
+- `PATH` 中有 `curl` 命令。一个测试运行"调用示例"中的 `curl` 示例。
 
 运行 Integration_Test（使用真实 Backend 和真实模型的测试）：
 
@@ -199,7 +225,16 @@ torch.OutOfMemoryError: CUDA out of memory. <...>
 
 - 把 `MODEL_ID` 改为参数量更少的模型。
 - 在 `BACKEND_ARGS` 中加入减少显存占用的参数，例如 vLLM 的 `--max-model-len 4096`。
-- 在 `BACKEND_ARGS` 中用 `--gpu-memory-utilization` 调整 vLLM 使用的显存比例，例如 `BACKEND_ARGS=--gpu-memory-utilization 0.5`。`BACKEND_ARGS` 中没有这个参数时，Framework 传入 `0.7`。第一行错误出现时，减小这个比例，或结束其他占用显存的进程（用 `nvidia-smi` 查看）。
+- 在 `BACKEND_ARGS` 中用 `--gpu-memory-utilization` 调整 vLLM 使用的显存比例，例如 `BACKEND_ARGS=--gpu-memory-utilization 0.5`。第一行错误出现时，减小这个比例，或结束其他占用显存的进程（用 `nvidia-smi` 查看）。
+
+`BACKEND_ARGS` 中没有显存比例参数时，Framework 向 vLLM 传入 `--gpu-memory-utilization 0.7`。显存比例参数指以下选项：
+
+- `--gpu-memory-utilization` 和 `--device-memory-utilization`。vLLM 把这两个名称当作同一个选项。
+- 把选项名中的 `-` 写成 `_` 的写法（开头的 `--` 除外），例如 `--gpu_memory_utilization`、`--device_memory-utilization`。
+
+选项和值之间可以用空格或 `=` 分开，例如 `--gpu-memory-utilization 0.5` 或 `--gpu-memory-utilization=0.5`。
+
+用 `--config` 文件设置显存比例不会生效。`--config` 不是显存比例参数，所以 Framework 仍传入 `0.7`。vLLM 把配置文件中的选项放在命令行参数之前，`0.7` 在后面，所以 `0.7` 生效。要使用其他显存比例，请在 `BACKEND_ARGS` 中写显存比例参数。
 
 修改 `.env` 后，重新运行 `./start.sh`。
 
@@ -218,3 +253,10 @@ torch.OutOfMemoryError: CUDA out of memory. <...>
 ```bash
 hostname -I
 ```
+
+## 使用统计
+
+Framework 关闭以下统计功能：
+
+- vLLM 的使用统计。vLLM 默认向 `https://stats.vllm.ai` 发送使用统计。Framework 为 Backend_Process 设置 `VLLM_NO_USAGE_STATS=1` 和 `DO_NOT_TRACK=1`，关闭这个功能。启动 Framework 时，进程环境变量中这两个变量的值（例如没有设置、为空字符串或为 `0`）不改变这个设置。
+- `huggingface_hub` 的统计功能。Framework 在访问 Hugging Face Hub 之前，在自己的进程中设置环境变量 `HF_HUB_DISABLE_TELEMETRY=1`，关闭这个功能。启动 Framework 时，进程环境变量中这个变量的值也不改变这个设置。Backend_Process 从 Framework 进程继承这个值。

@@ -431,3 +431,31 @@ def test_bind_fails_when_dual_stack_not_allowed(monkeypatch):
     with pytest.raises(ServiceBindError) as info:
         Service("::", port, MODEL_ID)
     _assert_bind_error(info, "::", port, "`::` 不能同时接受 IPv4 连接")
+
+
+@pytest.mark.parametrize("host", ["::1", "::"])
+def test_bind_fails_when_kernel_has_no_ipv6(monkeypatch, host):
+    """验证 4.7：内核没有 IPv6 时（创建 AF_INET6 的 socket 返回 EAFNOSUPPORT），HOST 为 ::1 或 `::`
+    的 Service 构造失败，抛出 ServiceBindError，错误含 HOST、PORT 的值和原因。
+
+    在内核没有 IPv6 的机器上，用户要从错误信息中看出哪个配置项不可用，而不是看到 traceback。
+    app.main 只捕获 ServiceBindError。如果 Service 在创建 socket 失败时抛出普通的 OSError，Python 会输出
+    traceback，输出中没有 HOST 和 PORT。这个测试在修复之前写成，用来重现这个缺陷（AGENTS.md 第 4 节：
+    先写能重现缺陷的测试）。
+
+    替换后的 socket.socket 只使 AF_INET6 失败，其他地址族的 socket 不变。monkeypatch 在测试结束时
+    恢复原来的 socket.socket。
+    """
+    real_socket = socket.socket
+
+    def socket_without_ipv6(family=-1, *args, **kwargs):
+        # 与内核没有 IPv6 时的 socket(2) 相同：errno 为 EAFNOSUPPORT。
+        if family == socket.AF_INET6:
+            raise OSError(errno.EAFNOSUPPORT, os.strerror(errno.EAFNOSUPPORT))
+        return real_socket(family, *args, **kwargs)
+
+    port = free_port()
+    monkeypatch.setattr(socket, "socket", socket_without_ipv6)
+    with pytest.raises(ServiceBindError) as info:
+        Service(host, port, MODEL_ID)
+    _assert_bind_error(info, host, port, "Address family not supported by protocol")

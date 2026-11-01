@@ -24,12 +24,19 @@ from llm_framework.config import CONFIG_KEYS, PROJECT_ROOT
 from llm_framework.process_tree import (live_descendants, reap_zombie_children,
                                         set_child_subreaper, signal_pids)
 
-# 净化之前的原始环境变量。任务 20.1 的集成测试用它启动真实的 start.sh。
+# 7.10 列出的 8 个代理变量。测试用它在子进程的环境中设置代理变量。
+PROXY_VARS = ("http_proxy", "https_proxy", "all_proxy", "no_proxy",
+              "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY")
+
+# 净化之前的原始环境变量，包括代理变量。集成测试用它启动真实的 start.sh（7.14）。
 ORIGINAL_ENVIRON = dict(os.environ)
 
 for _key in list(os.environ):
+    # 代理变量：名称转为小写后等于 PROXY_VARS 中的一个小写名称。这也包括 urllib.request.getproxies()
+    # 同样读取的大小写混合的写法（例如 Https_Proxy）。huggingface_hub 的 HTTP 客户端读取代理变量，
+    # 不删除时，发往 HF_Hub 替身（127.0.0.1）的请求被发给代理（7.10）。
     if (_key in CONFIG_KEYS or _key.startswith("HF_")
-            or _key.startswith("HUGGING_FACE_")):
+            or _key.startswith("HUGGING_FACE_") or _key.lower() in PROXY_VARS):
         del os.environ[_key]
 
 # 会话临时目录作为 HF_HOME。测试不读写用户真实的 Model_Cache（7.11）。

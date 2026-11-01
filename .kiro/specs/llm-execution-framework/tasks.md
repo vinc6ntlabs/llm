@@ -527,7 +527,7 @@
   - 确认 `pytest` 和 `pytest -m integration` 全部通过；有问题时询问用户。
   - 在 `docs/plan/progress.md` 记录最终结果和遗留问题，提交代码，并通知用户。
 
-- [ ] 22. 仓库整理（必须最先执行）
+- [x] 22. 仓库整理（必须最先执行）
   - [x] 22.1 改正提交 `901003e` 的提交信息（标题行后缺少空行）
     - 先确认：`git remote` 没有输出；`git rev-parse --short HEAD` 是 `901003e`；暂存区为空（`git diff --cached --quiet` 的退出码为 0）。任何一项不成立时，停下来询问用户。
     - 用 `git log -1 --format=%B 901003e` 取得原文。在 `mktemp -d` 创建的目录中写信息文件：第 1 行是原来的标题行，第 2 行是空行，第 3 行起是原来第 2 行起的正文，内容不变。
@@ -546,7 +546,7 @@
     - _Requirements: 无（用户本轮的清理要求，不对应验收标准）_
     - 设计：Testing Strategy「隔离」（会话临时目录 `HF_HOME`）
 
-  - [-] 22.3 提交 spec 文档和 `tasks.meta.json`
+  - [x] 22.3 提交 spec 文档和 `tasks.meta.json`
     - 在 `docs/plan/progress.md` 记录任务 22.1：旧哈希 `901003e`、新哈希，以及重新运行 22.1"之后确认"中各项检查的结果。
     - design.md 第 9 行写的是"本文档按实现（提交 `901003e`）同步"。amend 之后 `901003e` 只在 reflog 中，新提交的内容与它相同。把这一处改为 22.1 得到的新哈希，并在 progress.md 记录这个改动。先用 `git grep -n 901003e` 确认 design.md 中只有这一处。design.md 的其他内容和 requirements.md 不变。
     - 提交前确认 `git status --short` 中只有以下文件的改动，有其他改动时停下来询问用户。逐个写出文件名提交：`.kiro/specs/llm-execution-framework/requirements.md`、`design.md`、`tasks.md`、`tasks.meta.json`（用户要求把它加入 git），以及 `docs/plan/progress.md`（任务 22 的记录）。
@@ -555,7 +555,7 @@
     - 设计：Overview（本次同步的说明）；附录「与实现同步的差异」
 
 - [ ] 23. 代码修改（按更新后的 design.md，严格按顺序执行）
-  - [~] 23.1 识别显存比例参数（3.12、3.13）
+  - [x] 23.1 识别显存比例参数（3.12、3.13）
     - `llm_framework/backends/vllm_adapter.py`：增加私有函数 `_is_memory_utilization_arg(arg)`：`arg.startswith("--")`，并且 `arg.split("=", 1)[0].replace("_", "-")` 等于 `--gpu-memory-utilization` 或 `--device-memory-utilization`（区分大小写）。`has_gmu` 改为"`backend_args` 中有元素使这个函数为真"。默认参数仍是 `--gpu-memory-utilization`、`0.7`，位置不变。
     - `tests/test_backend_args.py` 的判断函数 `_is_gmu` 按 design.md 独立写成 `arg.startswith("--") and arg.split("=", 1)[0].replace("_", "-") in GMU_NAMES`，不导入产品代码中的私有函数。Property 11 的测试也使用它，所以按更新后的 Property 11 检查 L 段的位置；把它 docstring 中"Property 11 写于 3.12 之前"的说明改为引用更新后的 Property 11。
     - 按更新后的 Property 15 重写属性测试的 (a)、(b) 和 docstring。生成器按 design.md 以较高的概率产生：两个选项名中任意位置的 `-` 换成 `_` 的写法；带 `=` 和值的写法；相近但不是显存比例参数的写法（`--gpu-memory-util`、`--config`、`--config=cfg.yaml`、`--GPU-memory-utilization`、`-gpu-memory-utilization`、`---gpu-memory-utilization`、`--gpu-memory-utilizationx`）。
@@ -566,7 +566,7 @@
     - _Requirements: 3.5, 3.6, 3.12, 3.13_
     - 设计：Components and Interfaces 第 3 节（显存比例参数、`gmu_default`）；Correctness Properties「Property 11」「Property 15」；Testing Strategy「3.12、3.13 的测试」；发现的需求问题第 12 条
 
-  - [~] 23.2 关闭 vLLM 的使用统计（3.14）
+  - [x] 23.2 关闭 vLLM 的使用统计（3.14）
     - `llm_framework/supervisor.py` 的 `backend_env`：设置 `VLLM_NO_USAGE_STATS=1` 和 `DO_NOT_TRACK=1`，覆盖复制来的同名变量。docstring 写出 3.14 和原因。不修改 `VLLM_DO_NOT_TRACK`（design.md 说明 `VLLM_NO_USAGE_STATS=1` 已足够）。
     - 新文件 `tests/test_backend_env.py`（示例测试，不写属性测试，理由见 design.md）：对以下每一种输入，`backend_env(environ, "")` 的结果中两个变量都是 `"1"`：都没有设置；都为空字符串；都为 `0`；都为 `false`；都为 `1`；只有 `VLLM_DO_NOT_TRACK=0`。docstring 写出 3.14 和 design.md 中的理由。
     - `tests/support/fake_backend_server.py` 的 `RECORDED_ENV` 增加 `VLLM_NO_USAGE_STATS`、`DO_NOT_TRACK` 和 `HF_HUB_DISABLE_TELEMETRY`。
@@ -575,7 +575,7 @@
     - _Requirements: 3.4, 3.14, 6.14_
     - 设计：Components and Interfaces 第 7 节；Data Models「Backend_Process 的环境变量」；Testing Strategy「3.14、6.14 的测试」；发现的需求问题第 13 条
 
-  - [~] 23.3 修复创建 socket 失败时的错误处理（4.7）
+  - [x] 23.3 修复创建 socket 失败时的错误处理（4.7）
     - 缺陷：`Service.__init__` 在 `try` 之外构造 `_Server(...)`，`_Server` 在构造时创建 socket。内核没有 IPv6 时 `socket(AF_INET6)` 返回 `EAFNOSUPPORT`，这时抛出普通的 `OSError`；`app.main` 只捕获 `ServiceBindError`，所以 Python 输出 traceback，输出中没有 `HOST`、`PORT`。
     - 先在 `tests/test_service.py` 中写示例测试，确认它在修复前失败：用 `monkeypatch` 替换测试进程中的 `socket.socket`，使 `AF_INET6` 的 socket 以 `EAFNOSUPPORT` 失败；`Service("::1", <端口>, MODEL_ID)` 和 `Service("::", <端口>, MODEL_ID)` 都抛出 `ServiceBindError`，信息含 `HOST=`、`PORT=` 和 `Address family not supported by protocol`。docstring 写出 4.7 和理由：内核没有 IPv6 的机器上，用户要看到哪个配置项不可用，而不是 traceback（AGENTS.md 第 4 节：先写能重现缺陷的测试）。
     - 修复 `llm_framework/service.py`：构造 `_Server(...)` 时也捕获 `OSError`，转换为 `ServiceBindError(host, port, strerror)`。这时还没有 `self._server`，不调用 `server_close()`。
@@ -583,7 +583,7 @@
     - _Requirements: 4.7_
     - 设计：Components and Interfaces 第 6 节（4.7 的检测、修复）；Error Handling；Testing Strategy「覆盖矩阵」（4.7，创建 socket 失败）
 
-  - [~] 23.4 代理变量（7.10、7.14）
+  - [x] 23.4 代理变量（7.10、7.14）
     - `tests/conftest.py`：导入时删除名称转为小写后是 `http_proxy`、`https_proxy`、`all_proxy` 或 `no_proxy` 的环境变量，与删除 `HF_*` 在同一个循环中进行。`ORIGINAL_ENVIRON` 在删除之前保存，保留这些变量。定义 `PROXY_VARS`（7.10 列出的 8 个名称），供测试导入。
     - `tests/test_integration.py`：
       - 增加两个构造环境变量的纯函数：`_start_script_env(environ, backend)`（`environ` 的副本加 `BACKEND` 和 Env_Example 中的 `MODEL_ID`、`BACKEND_ARGS`；代理变量不改动、不追加）；`_example_env(environ)`（`no_proxy` 和 `NO_PROXY` 各自改为"原值 + `,127.0.0.1,::1,localhost`"，原值为空或不存在时只有这 3 个地址）。`StartScript` 用 `_start_script_env(ORIGINAL_ENVIRON, <名称>)` 启动 start.sh。
@@ -597,7 +597,7 @@
     - _Requirements: 1.5, 2.10, 4.4, 4.5, 6.11, 6.13, 7.10, 7.14_
     - 设计：Testing Strategy「隔离」「集成测试」「代理变量」「条件检查脚本」「测试环境前提」；Components and Interfaces 第 6 节（转发不读取代理变量）
 
-  - [~] 23.5 README 和 README 的测试（6.9、6.12、6.13、6.14）
+  - [x] 23.5 README 和 README 的测试（6.9、6.12、6.13、6.14）
     - 按 design.md「README 大纲」修改 `README.md`：
       - "运行前提"（6.2）：改为"`BACKEND_ARGS` 中没有显存比例参数时适配器传 `--gpu-memory-utilization 0.7`"。
       - 新的二级标题"停止 Framework"（6.12）：原来在"第一次使用"末尾的停止说明移到这里。内容按大纲：整行停止信息、30 秒内以退出码 0 结束、vLLM 停止时可能出现的三种输出、这些输出不是 Framework 的输出。
@@ -611,7 +611,7 @@
     - _Requirements: 4.9, 6.2, 6.5, 6.8, 6.9, 6.12, 6.13, 6.14_
     - 设计：Components and Interfaces 第 10 节「README 大纲」；Components and Interfaces 第 7 节（停止信息）；Testing Strategy「README 6.12、6.13 的测试」「3.14、6.14 的测试」「覆盖矩阵」
 
-  - [~] 23.6 检查点：运行测试、更新报告、提交
+  - [-] 23.6 检查点：运行测试、更新报告、提交
     - 运行 `.venv-test/bin/pytest`：全部通过、0 个跳过、60 秒以内（7.2、7.3）。记录测试数量和耗时。
     - 在后台运行 `.venv-test/bin/python tests/support/check_suite.py`，记录 (a) 至 (g) 每个条件的结果。(e) 如果仍不能运行，按现状记录原因，由任务 24.1 处理。其他条件不通过时修复并重新运行。
     - 确认 `/tmp` 中没有 `llm-framework-test-hf-home-*` 目录（每个 pytest 会话结束时删除自己的目录，任务 22.2 已删除遗留的目录）。

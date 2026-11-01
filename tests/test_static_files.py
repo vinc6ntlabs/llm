@@ -1,9 +1,12 @@
 """项目根目录静态文件的测试。"""
 
+import os
 import re
 import shutil
 import subprocess
 import sys
+
+import pytest
 
 from llm_framework.config import CONFIG_KEYS
 from tests.conftest import PROJECT_ROOT, child_env
@@ -14,6 +17,8 @@ _CHINESE = re.compile(r"[\u4e00-\u9fff]")
 # 只匹配顶格的代码块。列表项内缩进的代码块（例如 Ready 行的示例）不算调用示例。
 _FENCE = re.compile(r"^```(\w*)\n(.*?)^```", re.MULTILINE | re.DOTALL)
 _EXAMPLE_URL = "http://127.0.0.1:8000/v1"
+# 用 Ctrl+C（SIGINT）停止时 Framework 输出的整行停止信息（llm_framework/supervisor.py）。
+_STOP_LINE = "[llm-framework] 收到 SIGINT，正在停止 Backend_Process。"
 
 
 def _env_example_lines():
@@ -209,6 +214,25 @@ def test_readme_first_use_steps_in_order():
     assert "API_Base_URL" in third and "模型名称" in third
 
 
+def test_readme_explains_stop_output():
+    """验证 6.12：「停止 Framework」一节写出 `Ctrl+C` 和 `SIGTERM` 两种停止方法、单独一行的停止信息
+    `[llm-framework] 收到 SIGINT，正在停止 Backend_Process。`、退出码 0，以及 vLLM 停止时可能出现的
+    三种输出（WARNING 级别的 `force killing remaining process EngineCore`、`resource_tracker` 关于泄漏的
+    semaphore 的警告、ERROR 级别的 `EngineDeadError` traceback），并说明它们不是 Framework 的输出。
+
+    用户停止 vLLM 后看到 WARNING、ERROR 和 traceback，可能以为停止失败，再去手动结束进程。
+    README 要让用户用 Framework 的停止信息和退出码判断结果。停止信息要与 Framework 的输出逐字相同，
+    用户才能在终端中找到这一行。Framework 输出的确实是这一整行，由 test_framework_e2e.py 的
+    test_signal_stops_backend_and_exits_0 检查。
+    """
+    section = _readme_section("停止 Framework")
+    assert _STOP_LINE in section.split("\n")
+    for text in ("Ctrl+C", "SIGTERM", "退出码 0", "WARNING",
+                 "force killing remaining process EngineCore", "resource_tracker", "semaphore",
+                 "ERROR", "EngineDeadError", "不是 Framework 的输出"):
+        assert text in section, text
+
+
 def test_readme_call_examples_use_default_address_and_model():
     """验证 6.5：`curl` 示例和 Python 示例都使用 `http://127.0.0.1:8000/v1` 和 `.env.example`
     中 MODEL_ID 的值，`pip install openai` 在 Python 示例之前。
@@ -230,6 +254,46 @@ def test_readme_call_examples_use_default_address_and_model():
     assert install and install[0] < python[0][0]
 
 
+def test_readme_call_examples_explain_proxy_variables():
+    """验证 6.13：「调用示例」一节的说明文字写出 6 个代理变量（`http_proxy`、`https_proxy`、`all_proxy`
+    和它们的大写形式）、要修改的 `no_proxy` 和 `NO_PROXY`，以及要加进去的 `127.0.0.1`、`::1` 和 `localhost`。
+
+    设置了代理变量的用户直接运行示例时，curl 和 openai 客户端可能把发往本机 Service 的请求发给代理，
+    用户得到代理的错误，而不是模型的回复。README 要写明哪些变量造成这个问题、要把哪些地址加进哪两个变量。
+    检查带反引号的写法：示例的 API_Base_URL 和下面的命令中也有这些地址和名称，不带反引号检查时，
+    说明文字漏写它们也不会使这个测试失败。
+    """
+    section = _readme_section("调用示例")
+    for name in ("http_proxy", "https_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY",
+                 "ALL_PROXY", "no_proxy", "NO_PROXY", "127.0.0.1", "::1", "localhost"):
+        assert f"`{name}`" in section, name
+
+
+@pytest.mark.parametrize("initial, expected", [
+    ({}, "127.0.0.1,::1,localhost"),
+    ({"no_proxy": "corp.example", "NO_PROXY": "corp.example"},
+     "corp.example,127.0.0.1,::1,localhost"),
+], ids=["unset", "corp.example"])
+def test_readme_no_proxy_commands_keep_existing_value(initial, expected):
+    """验证 6.13：用 bash 运行 README 中唯一含 `no_proxy` 的 bash 代码块之后，`no_proxy` 和 `NO_PROXY`
+    都是"原值,127.0.0.1,::1,localhost"；原来没有设置这两个变量时，只有这 3 个地址。
+
+    用户照着 README 运行这两行命令，再运行示例。命令不能丢掉用户原有的 no_proxy 设置，否则原来
+    不经过代理的地址会改走代理。结果用子进程 printenv 读取，因为 curl 和 Python 示例也是子进程：
+    命令没有 export 时，示例读不到新的值，"原来没有设置"的用例失败。
+    """
+    blocks = [body for _, lang, body in _readme_code_blocks()
+              if lang == "bash" and "no_proxy" in body]
+    assert len(blocks) == 1
+    # 只用测试给定的环境变量：开发者环境中的代理变量和 BASH_ENV 不影响结果，测试进程的环境也不变。
+    env = {"PATH": os.environ["PATH"], **initial}
+    result = subprocess.run(["bash", "-c", blocks[0] + "\nprintenv no_proxy NO_PROXY"],
+                            env=env, stdin=subprocess.DEVNULL, capture_output=True,
+                            text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == f"{expected}\n{expected}\n"
+
+
 def test_readme_gives_test_commands():
     """验证 6.8：README 给出安装测试依赖、运行 `pytest` 和 `pytest -m integration` 的命令。
 
@@ -241,6 +305,20 @@ def test_readme_gives_test_commands():
     assert "pip install -r requirements-test.txt" in commands
     assert "pytest" in commands
     assert "pytest -m integration" in commands
+
+
+def test_readme_names_usage_stats_settings():
+    """验证 6.14：「使用统计」一节写出 Framework 设置的 `VLLM_NO_USAGE_STATS=1`、`DO_NOT_TRACK=1` 和
+    `HF_HUB_DISABLE_TELEMETRY=1`。
+
+    用户从这一节知道 Framework 关闭了哪些统计功能。用户可以按这些变量名和值核对 Backend_Process 的
+    环境变量；名称或值写错时，用户会得到错误的结论。Backend_Process 实际得到这三个值，由
+    test_framework_e2e.py 的 test_backend_gets_local_files_and_raw_args 检查。检查带反引号的写法，
+    所以 `VLLM_DO_NOT_TRACK=1` 这样的写法不能代替 `DO_NOT_TRACK=1`。
+    """
+    section = _readme_section("使用统计")
+    for text in ("VLLM_NO_USAGE_STATS=1", "DO_NOT_TRACK=1", "HF_HUB_DISABLE_TELEMETRY=1"):
+        assert f"`{text}`" in section, text
 
 
 def test_readme_mentions_every_config_item():

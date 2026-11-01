@@ -12,6 +12,8 @@ from llm_framework.backends.transformers_adapter import TransformersAdapter
 from llm_framework.backends.vllm_adapter import VllmAdapter
 
 GMU = "--gpu-memory-utilization"
+# 3.12：显存比例选项的两个名称。
+GMU_NAMES = (GMU, "--device-memory-utilization")
 MODEL_DIR = Path("/cache/models--Org--Name/snapshots/0123456789abcdef")
 MODEL_ID = "Org/Name"
 PORT = 43210
@@ -19,15 +21,32 @@ PORT = 43210
 VLLM_TAIL = ["--served-model-name", MODEL_ID, "--host", "127.0.0.1", "--port", str(PORT)]
 
 _ARG = st.text(st.characters(blacklist_characters="\x00"), max_size=12)
-# 含显存参数的各种写法，以及容易误判的相近写法。
-_GMU_LIKE = st.sampled_from([
-    GMU, f"{GMU}=0.5", f"{GMU}=", "0.7", "--gpu_memory_utilization",
-    "--gpu_memory_utilization=0.5", f"{GMU}x", f"x{GMU}", "--gpu-memory"])
-_ARG_LISTS = st.lists(st.one_of(_ARG, _GMU_LIKE), max_size=8)
+
+
+@st.composite
+def _gmu_spellings(draw):
+    """GMU_NAMES 之一，任意位置的 `-` 都可能换成 `_`，之后可能带 `=` 和值。
+
+    开头的两个 `-` 只在一半的样本中参与替换。它们被换掉时参数不以 `--` 开头，不是显存比例参数；
+    只替换名称中间的 `-` 的样本仍是显存比例参数，所以 Property 15 的 (b) 也经常被检查。
+    值 `0.5=x` 含 `=`，用于检查只看第一个 `=` 之前的部分。
+    """
+    name = draw(st.sampled_from(GMU_NAMES))
+    prefix = draw(st.sampled_from(["--", "-_", "_-", "__"])) if draw(st.booleans()) else "--"
+    body = "".join("_" if char == "-" and draw(st.booleans()) else char for char in name[2:])
+    return prefix + body + draw(st.sampled_from(["", "=", "=0.5", "=0.5=x"]))
+
+
+# 相近但不是显存比例参数的写法（假设 12）：缩写、--config、大小写不同、`-` 的个数不同、多一个字符。
+_NEAR_GMU = st.sampled_from([
+    "--gpu-memory-util", "--config", "--config=cfg.yaml", "--GPU-memory-utilization",
+    "-gpu-memory-utilization", "---gpu-memory-utilization", "--gpu-memory-utilizationx"])
+_ARG_LISTS = st.lists(st.one_of(_ARG, _gmu_spellings(), _NEAR_GMU), max_size=8)
 
 
 def _is_gmu(arg: str) -> bool:
-    return arg == GMU or arg.startswith(GMU + "=")
+    """3.12 的显存比例参数。与产品代码分开编写，不导入 vllm_adapter 的私有函数。"""
+    return arg.startswith("--") and arg.split("=", 1)[0].replace("_", "-") in GMU_NAMES
 
 
 def _argv(adapter, backend_args):
@@ -43,7 +62,8 @@ def test_property_11_backend_args_round_trip(args):
 
     用户按 shell 的写法在 BACKEND_ARGS 中给出参数。拆分或顺序出错时，Backend 收到的参数
     与用户写的不同，可能静默地用错误的设置运行，或因参数错位而无法启动。
-    vllm 的 L 段前面另有 3.12 的默认显存参数（Property 11 写于 3.12 之前，这里按 3.12 检查）。
+    L 段的位置按 Property 11：transformers 紧跟模型路径；vllm 在 L 中有显存比例参数（3.12 的定义，
+    见 _is_gmu）时紧跟模型路径，没有时从模型路径之后的第 3 个元素开始，前面是 3.12 的两个默认参数。
     """
     value = " ".join(shlex.quote(arg) for arg in args)
     split = split_backend_args(value)
@@ -63,23 +83,27 @@ def test_property_11_backend_args_round_trip(args):
 @settings(max_examples=100)
 @given(args=_ARG_LISTS)
 def test_property_15_vllm_default_gpu_memory_utilization(args):
-    """验证 3.12、3.13：用户没有用连字符写法指定 --gpu-memory-utilization 时，vllm 适配器在
-    BACKEND_ARGS 之前加入 `--gpu-memory-utilization 0.7`；用户指定时只用用户的参数。
+    """验证 3.12、3.13：L 中没有显存比例参数（3.12 的定义，见 _is_gmu）时，vllm 适配器在模型路径
+    之后依次放入 `--gpu-memory-utilization`、`0.7` 和 L，argv 中只有这一个显存比例参数；L 中有
+    显存比例参数时，L 紧跟模型路径，argv 中的显存比例参数恰好是 L 中的那些。末尾总是 Framework 的 6 个参数。
 
-    vLLM 自己的默认比例 0.92 要求几乎全部显存空闲，默认配置在显存被占用时无法启动；
-    用户指定了比例时，再传默认值会造成重复参数，可能覆盖用户的选择。
+    vLLM 自己的默认比例 0.92 要求几乎全部显存空闲，默认配置在显存被占用时无法启动。
+    下划线写法和 --device-memory-utilization 是 vLLM 的同一个选项：不识别它们时，命令行中有两个
+    显存比例值，vLLM 的日志与用户写的不一致。缩写、--config、大小写不同和 `-` 的个数不同的写法
+    不是显存比例参数（假设 12），把它们当作显存比例参数时会丢掉默认的 0.7。
     """
     argv = _argv(VllmAdapter(), args)
     assert argv[2] == str(MODEL_DIR)
     assert argv[-len(VLLM_TAIL):] == VLLM_TAIL
-    if any(_is_gmu(arg) for arg in args):
-        # (b) 没有额外的默认参数：L 段紧跟模型路径，之后就是固定的尾部。
+    gmu_args = [arg for arg in args if _is_gmu(arg)]
+    if gmu_args:
+        # (b) 没有默认参数：L 紧跟模型路径；argv 中的显存比例参数与 L 中的相同，顺序相同。
         assert argv[3:] == args + VLLM_TAIL
-        assert [arg for arg in argv if _is_gmu(arg)] == [arg for arg in args if _is_gmu(arg)]
+        assert [arg for arg in argv if _is_gmu(arg)] == gmu_args
     else:
-        # (a) 两个默认参数相邻，位于模型路径和 L 段之间，且只有这一处显存参数。
+        # (a) 两个默认参数相邻，位于模型路径和 L 之间；argv 中只有这一个显存比例参数。
         assert argv[3:] == [GMU, "0.7"] + args + VLLM_TAIL
-        assert argv.count(GMU) == 1
+        assert [arg for arg in argv if _is_gmu(arg)] == [GMU]
 
 
 @pytest.mark.parametrize("value, reason", [
@@ -118,22 +142,42 @@ def test_split_backend_args_does_not_expand():
     assert split_backend_args("$HOME * $(date) '$HOME'") == ["$HOME", "*", "$(date)", "$HOME"]
 
 
-def test_vllm_user_gpu_memory_utilization_with_equals_sign_suppresses_default():
-    """验证 3.13：`--gpu-memory-utilization=0.5` 也算用户已指定，不再加入默认的 0.7。
+@pytest.mark.parametrize("value", [
+    "--gpu-memory-utilization 0.5",
+    "--gpu-memory-utilization=0.5",
+    "--gpu_memory_utilization 0.5",
+    "--device-memory-utilization=0.5",
+    "--gpu_memory-utilization=0.5",
+    "--device_memory_utilization 0.5",
+])
+def test_vllm_user_memory_utilization_arg_suppresses_default(value):
+    """验证 3.13：BACKEND_ARGS 中有显存比例参数（两个名称、下划线写法、带 `=` 的写法）时，
+    传给 vLLM 的参数在模型路径之后只有拆分结果和 Framework 的 6 个参数，没有加入默认的 0.7。
 
-    这是用户最常用的两种写法之一；不识别时，argv 中会同时有 0.7 和 0.5 两个值。
+    这些写法都是 vLLM 的同一个选项，3.13 要求这时只传用户的参数。再加入默认参数时，命令行中有
+    两个显存比例值，vLLM 的日志与用户写的不一致；下划线写法还会使 vLLM 输出 `Found duplicate keys` 警告。
     """
-    argv = _argv(VllmAdapter(), split_backend_args(f"{GMU}=0.5"))
-    assert argv[3:] == [f"{GMU}=0.5"] + VLLM_TAIL
+    split = split_backend_args(value)
+    argv = _argv(VllmAdapter(), split)
+    assert argv[3:] == split + VLLM_TAIL
     assert "0.7" not in argv
 
 
-def test_vllm_underscore_spelling_keeps_default_before_user_value():
-    """验证 3.12：下划线写法 `--gpu_memory_utilization 0.5` 不算 3.12、3.13 中的参数，
-    仍会加入默认参数，并且用户的参数排在默认参数之后。
+@pytest.mark.parametrize("value", [
+    "--gpu-memory-util 0.5",
+    "--config cfg.yaml",
+    "--GPU-memory-utilization 0.5",
+])
+def test_vllm_non_memory_utilization_args_keep_default_first(value):
+    """验证 3.12：缩写 `--gpu-memory-util`、`--config` 和大小写不同的 `--GPU-memory-utilization`
+    不是显存比例参数（假设 12；3.12 与 vLLM 识别选项的规则一样区分大小写），vllm 适配器仍在
+    拆分结果之前加入 `--gpu-memory-utilization 0.7`。
 
-    vLLM 把两种写法当作同一参数、后出现的值生效。默认参数在前，所以最终生效的是用户的 0.5
-    （设计"发现的需求问题"第 12 条）。顺序反过来时用户的值会被默认值覆盖。
+    默认参数必须在用户的参数之前。缩写排在默认参数之后，vLLM 对同一个选项使用最后一次的值，
+    所以用户的值生效。`--config` 文件中的选项被 vLLM 插到默认参数之前，文件中的显存比例不生效，
+    所以 README 要求用户在 BACKEND_ARGS 中写显存比例参数。把 `--config` 当作显存比例参数时，
+    默认的 0.7 被丢掉，文件中没有显存比例的用户会使用 vLLM 的 0.92，在显存被占用时无法启动。
     """
-    argv = _argv(VllmAdapter(), split_backend_args("--gpu_memory_utilization 0.5"))
-    assert argv[3:] == [GMU, "0.7", "--gpu_memory_utilization", "0.5"] + VLLM_TAIL
+    split = split_backend_args(value)
+    argv = _argv(VllmAdapter(), split)
+    assert argv[3:] == [GMU, "0.7"] + split + VLLM_TAIL

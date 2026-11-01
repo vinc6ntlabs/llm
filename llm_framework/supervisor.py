@@ -1,4 +1,4 @@
-"""Supervisor：启动 Backend_Process、检测 Ready、停止进程树（需求 3.4、4.5、4.6、4.8 至 4.11）。
+"""Supervisor：启动 Backend_Process、检测 Ready、停止进程树（需求 3.4、3.14、4.5、4.6、4.8 至 4.11）。
 
 主线程每 0.1 秒轮询：信号标志、Backend_Process 是否退出、Ready 标志，并回收被收养的进程。
 Ready 检测在一个线程中运行，所以网络等待不会推迟信号处理。
@@ -67,12 +67,19 @@ def backend_env(environ: Mapping[str, str], hf_home: str) -> dict[str, str]:
 
     HF_HUB_OFFLINE=1：Backend 运行期间不访问 HF_Hub（3.4）。PYTHONUNBUFFERED=1：
     输出写到管道时也逐行出现（4.6）。不传 token：Backend 只读本地文件（决定 7）。
+    VLLM_NO_USAGE_STATS=1、DO_NOT_TRACK=1：关闭 vLLM 的使用统计（3.14）。vLLM 默认向
+    https://stats.vllm.ai 发送使用统计，HF_HUB_OFFLINE=1 不能关闭它；Backend 要离线运行。
+    这两个值总是覆盖 environ 中的同名变量（包括没有设置、为空和为 0 的情况）。
+    不修改 VLLM_DO_NOT_TRACK：它为 0 时 vLLM 不读取 DO_NOT_TRACK，但 VLLM_NO_USAGE_STATS=1
+    仍关闭统计。
     """
     env = dict(environ)
     env.pop("HF_TOKEN", None)
     env.pop("HUGGING_FACE_HUB_TOKEN", None)
     env["HF_HUB_OFFLINE"] = "1"
     env["PYTHONUNBUFFERED"] = "1"
+    env["VLLM_NO_USAGE_STATS"] = "1"
+    env["DO_NOT_TRACK"] = "1"
     # 与 downloader.ensure_model 相同：去掉两端空白；为空时删除，避免 Backend 得到相对路径。
     if hf_home.strip():
         env["HF_HOME"] = hf_home.strip()

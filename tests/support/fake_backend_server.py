@@ -38,7 +38,8 @@ REPLY = "fake-backend-reply"
 REPLY_PIECES = ("fake-", "backend-", "reply")
 # --record 写入的环境变量。没有设置的写 null。
 RECORDED_ENV = ("HF_HUB_OFFLINE", "PYTHONUNBUFFERED", "HF_HOME", "HF_TOKEN",
-                "HUGGING_FACE_HUB_TOKEN")
+                "HUGGING_FACE_HUB_TOKEN", "VLLM_NO_USAGE_STATS", "DO_NOT_TRACK",
+                "HF_HUB_DISABLE_TELEMETRY")
 # --spawn-child、--spawn-orphan 启动的进程。没有被结束时最多运行 600 秒。
 _SLEEPER = [sys.executable, "-c", "import time; time.sleep(600)"]
 

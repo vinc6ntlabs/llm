@@ -1,7 +1,8 @@
 """测试覆盖检查（需求 7.6）。
 
 从 requirements.md 读取需求 1 至 5 和需求 8 的全部验收标准编号，用 ast 读取
-tests/test_*.py 中全部测试函数的 docstring，检查每条验收标准都至少出现在一个 docstring 中。
+tests/test_*.py 中全部测试函数的 docstring，只从 docstring 开头的「验证 需求号.条号、…：」读取编号，
+检查每条验收标准都至少出现在一个测试的这一部分中。
 """
 
 import ast
@@ -13,8 +14,8 @@ REQUIREMENTS = PROJECT_ROOT / ".kiro" / "specs" / "llm-execution-framework" / "r
 TESTS_DIR = PROJECT_ROOT / "tests"
 # 需求 6 的 README 内容和需求 7 的测试结构不全由单个测试函数覆盖（设计「覆盖矩阵」）。
 CHECKED_REQUIREMENTS = (1, 2, 3, 4, 5, 8)
-# `需求号.条号`。前后不能紧接数字或 `.`，所以 IP 地址（127.0.0.1）和版本号（0.32.0）不算编号。
-_CRITERION = re.compile(r"(?<![\d.])(\d+)\.(\d+)(?![\d.])")
+# 测试 docstring 的开头部分，例如「验证 3.4、3.5：」。只从这里读取编号（原因见测试的 docstring）。
+_LEAD = re.compile(r"验证 (\d+\.\d+(?:、\d+\.\d+)*)：")
 
 
 def _criteria() -> set[str]:
@@ -49,12 +50,19 @@ def _test_functions():
 
 
 def test_every_test_names_its_criteria_and_all_criteria_are_covered():
-    """验证 7.6：每个测试函数都有 docstring 并写出至少一个 `需求号.条号` 编号；
-    全部编号的并集包含需求 1 至 5 和需求 8 的每一条验收标准。只能用外网验证的 1.5
-    由 tests/test_integration.py 覆盖（7.6 允许），它的 docstring 也在检查范围内。
+    """验证 7.6：每个测试函数的 docstring 都以「验证 需求号.条号、…：」开头（例如「验证 3.4、3.5：」），
+    这一部分写出它验证的全部验收标准编号；全部测试的这些编号的并集包含需求 1 至 5 和需求 8 的每一条
+    验收标准。只能用外网验证的 1.5 由 tests/test_integration.py 覆盖（7.6 允许），它的 docstring 也在
+    检查范围内。
 
     docstring 中的编号是验收标准与测试之间唯一的对应关系。没有编号的测试，评审时不知道它保护哪条规则；
     某条验收标准没有任何测试时，改坏这条规则的修改不会被 pytest 发现。失败信息列出缺少的编号。
+
+    版本号不能算作编号：两段式的版本号（例如 Python 3.14）与 `需求号.条号` 的写法相同，只看数字不能
+    区分它们。docstring 开头之后说明原因的文字中有版本号，也有对其他验收标准的引用。把这些数字算作
+    编号时，没有测试的验收标准也被当作已覆盖，这个检查就发现不了缺少的测试。例如
+    test_start_script.py 的 docstring 中有 Python 版本范围「3.11 至 3.14」，按整个 docstring 读取编号时，
+    3.14 在还没有测试时就被当作已覆盖。所以只从开头这一部分读取编号，这一部分只能有编号和「、」。
     """
     criteria = _criteria()
     # requirements.md 的格式变化会使上面的解析什么也读不到，这时检查会空洞地通过。
@@ -62,11 +70,11 @@ def test_every_test_names_its_criteria_and_all_criteria_are_covered():
     functions = _test_functions()
     assert functions
 
-    without_number = [f"{file}::{name}" for file, name, doc in functions
-                      if not doc or not _CRITERION.search(doc)]
-    assert without_number == [], "以下测试的 docstring 没有写出验收标准编号"
+    leads = [(f"{file}::{name}", _LEAD.match(doc or "")) for file, name, doc in functions]
+    without_lead = [test for test, lead in leads if not lead]
+    assert without_lead == [], "以下测试的 docstring 不以「验证 需求号.条号、…：」开头"
 
-    covered = {f"{a}.{b}" for _, _, doc in functions if doc
-               for a, b in _CRITERION.findall(doc)}
+    covered = {number for _, lead in leads for number in lead.group(1).split("、")}
     missing = sorted(criteria - covered, key=lambda c: tuple(map(int, c.split("."))))
-    assert missing == [], f"以下验收标准没有出现在任何测试的 docstring 中：{', '.join(missing)}"
+    assert missing == [], ("以下验收标准没有出现在任何测试 docstring 开头的「验证 …：」中："
+                           f"{', '.join(missing)}")

@@ -1,5 +1,5 @@
-"""Framework 的端到端测试（需求 7.4，以及 1.10、1.11、1.14、1.15、1.18、1.19、2.1、2.9、2.14、
-3.3 至 3.5、3.7 至 3.10、4.1、4.5 至 4.11）。
+"""Framework 的端到端测试（需求 7.4，以及 1.10、1.11、1.14、1.15、1.18、1.19、2.1、2.9、2.10、2.14、
+3.3 至 3.5、3.7 至 3.10、3.14、4.1、4.4 至 4.11、6.12、6.14）。
 
 每个测试在子进程中运行 tests/support/run_framework.py：它登记 Fake 适配器（fake、fake-alt），
 再调用生产代码的 app.main()，停止流程的时间缩短为 stop_grace_s=1、exit_deadline_s=3。
@@ -29,9 +29,10 @@ import pytest
 
 from llm_framework import app
 from llm_framework.config import PROJECT_ROOT
+from llm_framework.downloader import write_complete_copy
 from llm_framework.process_tree import live_descendants
 from llm_framework.supervisor import Timeouts
-from tests.conftest import child_env, free_port, kill_process_tree
+from tests.conftest import PROXY_VARS, child_env, closed_port_url, free_port, kill_process_tree
 from tests.support.fake_backend import ALT_REPLY
 from tests.support.fake_backend_server import REPLY
 from tests.support.fake_hub import FakeHub
@@ -386,19 +387,24 @@ def test_download_not_found_exits_with_1(start_framework, hub):
 
 
 def test_backend_gets_local_files_and_raw_args(start_framework, hub, tmp_path):
-    """验证 3.4、3.5、4.6：Fake_Backend 的 argv 含本地 snapshot 目录和原样的 BACKEND_ARGS
+    """验证 3.4、3.5、3.14、4.6、6.14：Fake_Backend 的 argv 含本地 snapshot 目录和原样的 BACKEND_ARGS
     （$HOME、*、$(date) 不展开）；环境变量有 HF_HUB_OFFLINE=1，没有 HF_TOKEN 和
-    HUGGING_FACE_HUB_TOKEN；Ready 之后不再访问 HF_Hub；Fake_Backend 写到 stdout、stderr 的行
-    在 1 秒内出现在 Framework 的同一个输出流中。
+    HUGGING_FACE_HUB_TOKEN；Framework 启动时 VLLM_NO_USAGE_STATS、DO_NOT_TRACK 和
+    HF_HUB_DISABLE_TELEMETRY 都为 0，Fake_Backend 得到的这三个值都是 1；Ready 之后不再访问 HF_Hub；
+    Fake_Backend 写到 stdout、stderr 的行在 1 秒内出现在 Framework 的同一个输出流中。
 
     Backend 只读本地文件，断网时才能用 Complete_Copy 启动；token 不交给 Backend，Backend 的日志
     就不会泄露它。参数被 shell 展开会改变用户写的值。Backend 的日志要及时显示，用户才能看到
-    加载进度和错误。
+    加载进度和错误。只测 backend_env 发现不了 app.main 没有把它的结果交给 Supervisor 的错误，
+    所以这里检查 Backend_Process 实际得到的值。HF_HUB_DISABLE_TELEMETRY 的检查确认 README 按 6.14
+    写的内容成立：用户环境中的值不改变这个设置，Backend_Process 继承这个值。conftest 不删除
+    VLLM_* 和 DO_NOT_TRACK，所以这里显式设置这三个变量，结果不受开发者环境的影响。
     """
     record = tmp_path / "record.json"
     framework = start_framework(
         HF_TOKEN=TOKEN, HUGGING_FACE_HUB_TOKEN=TOKEN,
-        BACKEND_ARGS=f"{_record_args(record)} $HOME * $(date)")
+        BACKEND_ARGS=f"{_record_args(record)} $HOME * $(date)",
+        VLLM_NO_USAGE_STATS="0", DO_NOT_TRACK="0", HF_HUB_DISABLE_TELEMETRY="0")
     _, base_url = framework.wait_ready()
     requests_at_ready = len(hub.requests)
     with openai_client(base_url) as client:
@@ -412,6 +418,8 @@ def test_backend_gets_local_files_and_raw_args(start_framework, hub, tmp_path):
     assert data["env"]["HF_HUB_OFFLINE"] == "1"
     assert data["env"]["HF_TOKEN"] is None
     assert data["env"]["HUGGING_FACE_HUB_TOKEN"] is None
+    for key in ("VLLM_NO_USAGE_STATS", "DO_NOT_TRACK", "HF_HUB_DISABLE_TELEMETRY"):
+        assert data["env"][key] == "1", key
     # healthy_at 在 Fake_Backend 写这两行之前取得，所以是写出时间的下界。
     out_at, _ = framework.wait_line("fake-backend stdout: listening", "stdout")
     err_at, _ = framework.wait_line("fake-backend stderr: model_dir=", "stderr")
@@ -471,6 +479,35 @@ def test_ready_line_within_2_seconds(start_framework, hub, tmp_path):
     assert 0 <= ready_at - healthy_at < 2.0
 
 
+def test_local_requests_ignore_proxy_variables(start_framework, hub, tmp_path):
+    """验证 4.4、4.5、2.10：Framework 的进程环境中 7.10 列出的 8 个代理变量都指向已关闭的本机端口，
+    HF_ENDPOINT 也指向已关闭的端口，Model_Cache 中有 Complete_Copy 时，Framework 输出 2.10 的警告，
+    进入 Ready；经 Service 的 POST /v1/chat/completions 得到 Fake_Backend 的固定回复；SIGTERM 后以 0 退出。
+
+    设置了代理变量的用户很多。Ready 检测和转发是发往 127.0.0.1 的请求，不能发给代理：如果以后它们
+    改用读取代理变量的 HTTP 客户端，Framework 在这些用户的机器上不能进入 Ready，或者每个请求都失败。
+    conftest 删除了测试进程中的代理变量，其他测试不再接触代理，所以这个测试在 Framework 的
+    进程环境中显式设置它们。
+    """
+    snapshot = _snapshot(tmp_path)
+    snapshot.mkdir(parents=True)
+    for name, content in FILES.items():
+        (snapshot / name).write_bytes(content)
+    write_complete_copy((tmp_path / "hf").resolve() / "hub", MODEL_ID, SHA,
+                        {name: len(content) for name, content in FILES.items()})
+    address = closed_port_url()
+    framework = start_framework(HF_ENDPOINT=address,
+                                **dict.fromkeys(PROXY_VARS, closed_port_url()))
+    framework.wait_line(rf"警告：无法连接 HF_Hub：{re.escape(address)}。"
+                        "使用 Model_Cache 中已有的副本", "stderr")
+    _, base_url = framework.wait_ready()
+    with openai_client(base_url) as client:
+        assert _chat(client) == REPLY
+    framework.send(signal.SIGTERM)
+    code, _ = framework.wait_exit()
+    assert code == 0, framework.text()
+
+
 # ---------------------------------------------------------------- 停止和失败
 
 
@@ -509,11 +546,14 @@ def test_backend_exit_is_reported(start_framework, hub, tmp_path, ready_delay, e
 
 @pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGINT], ids=["SIGTERM", "SIGINT"])
 def test_signal_stops_backend_and_exits_0(start_framework, hub, tmp_path, sig):
-    """验证 4.9、4.11：收到 SIGTERM 或 SIGINT 时，Framework 向 Fake_Backend 发送停止请求，
-    Fake_Backend 自行结束（不需要 SIGKILL），Framework 在 exit_deadline_s 内以 0 退出。
+    """验证 4.9、4.11、6.12：收到 SIGTERM 或 SIGINT 时，Framework 向 Fake_Backend 发送停止请求，
+    Fake_Backend 自行结束（不需要 SIGKILL），Framework 在 exit_deadline_s 内以 0 退出；stdout 中有一整行
+    `[llm-framework] 收到 <信号名>，正在停止 Backend_Process。`。
 
     Ctrl+C（SIGINT）和 systemd、docker 的停止（SIGTERM）是正常的结束方式，退出码 0 表示正常；
-    先请求 Backend 自行结束，它才能释放 GPU 显存等资源。
+    先请求 Backend 自行结束，它才能释放 GPU 显存等资源。README 的「停止 Framework」一节（6.12）
+    引用这一整行，用户用它和退出码判断停止是否正常。supervisor.py 的文字改变时这个测试失败，
+    提醒同时修改 README 和 test_static_files.py 中 6.12 的测试。
     """
     record = tmp_path / "record.json"
     framework = start_framework(BACKEND_ARGS=_record_args(record))
@@ -523,7 +563,8 @@ def test_signal_stops_backend_and_exits_0(start_framework, hub, tmp_path, sig):
     code, exited_at = framework.wait_exit()
     assert code == 0, framework.text()
     assert exited_at - sent_at < EXIT_DEADLINE_S
-    assert f"收到 {sig.name}" in framework.text("stdout")
+    stop_line = f"[llm-framework] 收到 {sig.name}，正在停止 Backend_Process。"
+    assert stop_line in framework.text("stdout").split("\n")
     assert "SIGKILL" not in framework.text()
     _assert_all_ended(pids)
 

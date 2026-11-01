@@ -518,3 +518,392 @@ design.md 没有同步以下差异。实现和测试按下面的方式处理。
 ```
 
 逐个写出这 5 个文件名运行 `git add`，然后用 `git commit -F <信息文件>` 创建新的提交。没有使用 `--amend`，没有跳过 hooks。提交信息的第 2 行为空。本节与这些文件在同一个提交中，所以本节不记录这个提交的哈希和提交后的检查结果。它们写在任务 22.3 的返回信息中。
+
+## 任务 23：代码修改
+
+### 任务 23.1：识别显存比例参数（3.12、3.13）
+
+本任务按更新后的 3.12、3.13 和假设 12 修改 vllm 适配器识别显存比例参数的规则，并按 design.md 修改 `tests/test_backend_args.py`。本任务没有提交，任务 23.6 统一提交。
+
+#### 改动
+
+- `llm_framework/backends/vllm_adapter.py`：
+  - 增加 `_MEMORY_UTILIZATION_NAMES = (_GMU, "--device-memory-utilization")` 和私有函数 `_is_memory_utilization_arg(arg)`：`arg.startswith("--")`，并且 `arg.split("=", 1)[0].replace("_", "-")` 是这两个名称之一（区分大小写）。
+  - `launch_spec` 中的 `has_gmu` 改为"`backend_args` 中有元素使 `_is_memory_utilization_arg` 为真"。默认参数仍是 `--gpu-memory-utilization`、`0.7`，位置不变。原来的注释"只按连字符写法判断"已不正确，改为"用户写了显存比例参数时，不加默认参数"。
+- `tests/test_backend_args.py`：
+  - 增加 `GMU_NAMES`。`_is_gmu` 按 design.md 独立写成 `arg.startswith("--") and arg.split("=", 1)[0].replace("_", "-") in GMU_NAMES`，不导入产品代码中的私有函数。
+  - 生成器：删除 `_GMU_LIKE`，增加 `_gmu_spellings()`（两个名称的各种写法）和 `_NEAR_GMU`（design.md 列出的 7 个相近写法）。`_ARG_LISTS` 改为 `st.lists(st.one_of(_ARG, _gmu_spellings(), _NEAR_GMU), max_size=8)`。
+  - `test_property_11_backend_args_round_trip`：代码不变，使用新的 `_is_gmu`。docstring 中"Property 11 写于 3.12 之前"一句改为按更新后的 Property 11 说明 L 段的位置。
+  - `test_property_15_vllm_default_gpu_memory_utilization`：按更新后的 Property 15 重写 docstring 和 (a)、(b)。(a) 检查 `argv[3:] == [GMU, "0.7"] + L + 尾部`，并且 argv 中 `_is_gmu` 为真的元素只有 `[GMU]`（原来检查 `argv.count(GMU) == 1`）。(b) 检查 `argv[3:] == L + 尾部`，并且 argv 中 `_is_gmu` 为真的元素等于 L 中的那些，顺序相同。两种情况都检查 `argv[2]` 是模型路径、末尾是 Framework 的 6 个参数。
+  - 删除 `test_vllm_underscore_spelling_keeps_default_before_user_value` 和 `test_vllm_user_gpu_memory_utilization_with_equals_sign_suppresses_default`。
+  - 增加示例测试一 `test_vllm_user_memory_utilization_arg_suppresses_default`（3.13，6 个参数化用例）和示例测试二 `test_vllm_non_memory_utilization_args_keep_default_first`（3.12、假设 12，3 个参数化用例）。用例与 design.md 相同，期望值用 `split_backend_args(value)` 的结果构造。
+- 没有修改 README（任务 23.5）、requirements.md、design.md、tasks.md 和 `tasks.meta.json`。本文件中有两处描述旧规则（只认连字符写法）：检查点 7"设计决定"中关于 Property 11 与 3.12 的一条，以及任务 21"需要用户决定的问题"第 1 条。它们是历史记录，没有修改。现在的规则以本节为准。
+
+#### 验证
+
+- `.venv-test/bin/pytest tests/test_backend_args.py tests/test_adapters.py`：20 个通过（`test_backend_args.py` 17 个，`test_adapters.py` 3 个），0 个失败，0 个跳过，pytest 报告 0.24 秒，墙钟 0.42 秒。
+- `.venv-test/bin/pytest -q -rfEs`（完整测试）：173 个通过，0 个失败，0 个跳过，2 个 deselected（`test_integration.py` 的两个测试），pytest 报告 42.37 秒，墙钟 42.67 秒（7.3）。任务 21 是 166 个：本任务删除 2 个，增加 9 个参数化用例。
+- `tests/test_meta.py` 通过。tasks.md 预计它在任务 23.2 之前因为 3.14 没有测试而失败，但它没有失败。原因：`tests/test_start_script.py` 的两个 docstring 含 Python 版本范围"3.11 至 3.14"，`test_meta.py` 的正则表达式把其中的 `3.14` 当作验收标准 3.14 的编号。3.14 现在还没有测试。本任务没有修改 `test_meta.py`（见"遗留问题"）。
+- 生成器的分布（一次性测量，`database=None`，不是测试，没有保存）：每次 100 个样本，运行 3 次：检查 (a) 的样本 43 至 47 个，检查 (b) 的样本 53 至 57 个；含有带 `_` 的显存比例参数的样本 40 至 46 个；含有带 `=` 的显存比例参数的样本 33 至 47 个；含有相近写法的样本 51 至 75 个；含有开头的 `-` 被换掉的写法的样本 29 至 35 个。1000 个样本时，(a) 479 个，(b) 521 个。在全部样本中，`_is_gmu` 与 `_is_memory_utilization_arg` 的结果都相同。
+- 变异检查（一次性检查，在另一个 Python 进程中替换 `vllm_adapter._is_memory_utilization_arg`，没有修改文件）：以下 8 种错误的实现都使 Property 15 失败：旧规则（只认连字符写法）；不检查 `--` 开头；没有 `--device-memory-utilization`；按最后一个 `=` 拆分；前缀匹配；不区分大小写；只替换第一个 `_`；去掉开头的全部 `-` 后再比较。其中旧规则、没有 `--device-memory-utilization` 和只替换第一个 `_` 也使示例测试一失败，不区分大小写也使示例测试二失败。
+- `git diff --check`：没有输出，退出码 0。
+
+#### 设计没有写明的实现决定
+
+1. 生成器怎样替换 `-`：名称中间的每个 `-` 以 1/2 的概率换成 `_`。开头的 `--` 只在一半的样本中参与替换，这时它等可能地变成 `--`、`-_`、`_-`、`__`。理由：开头的 `-` 被换掉后，参数不以 `--` 开头，不是显存比例参数；只有这种输入能发现"不检查 `--` 开头"的实现（变异检查中只有 Property 15 发现了它）。第一版让开头的 `-` 也各以 1/2 的概率替换，这时只有 1/4 的写法仍以 `--` 开头，100 个样本中只有 19 至 23 个检查 (b)。
+2. `=` 之后的部分取 `""`（没有 `=`）、`=`、`=0.5`、`=0.5=x`。`=0.5=x` 检查规则只看第一个 `=` 之前的部分。
+3. 相近写法只用 design.md 列出的 7 个，不再使用原生成器中的 `0.7`、`x--gpu-memory-utilization`、`--gpu-memory` 和 `--gpu-memory-utilization=`。理由：`--gpu-memory-utilization=` 由 `_gmu_spellings()` 产生；`--gpu-memory` 与 `--gpu-memory-util` 一样是缩写；`---gpu-memory-utilization` 也含完整的选项名，与 `x--gpu-memory-utilization` 一样能发现"只检查是否包含选项名"的实现；`0.7` 不影响 (a)、(b) 的完全相等检查。
+4. 示例测试一用 `"0.7" not in argv` 检查 argv 中没有加入的 `0.7`（比较列表元素，不比较子串）。
+5. 产品代码中的名称元组 `_MEMORY_UTILIZATION_NAMES` 用已有的常量 `_GMU` 作为第一个名称。
+
+#### 遗留问题
+
+- `tests/test_meta.py` 把两段式的版本号（例如 `3.14`）当作验收标准编号。它的注释说版本号不算编号，这只对三段式的版本号（例如 `0.32.0`）成立。现在只有 3.14 因此被误判为已覆盖（3.10、3.11 另有真实的测试）。任务 23.2 增加 3.14 的测试之后，这个误判不再影响 3.14，但以后的验收标准仍可能被版本号掩盖。是否修改 `test_meta.py` 或 `test_start_script.py` 的 docstring，由用户决定。本任务没有修改。
+
+### 任务 23.2：关闭 vLLM 的使用统计（3.14）
+
+本任务按 3.14 和 design.md 为全部 Backend_Process 设置 `VLLM_NO_USAGE_STATS=1` 和 `DO_NOT_TRACK=1`，并增加 3.14、6.14 的测试。按协调者的决定，本任务还修复了任务 23.1 的遗留问题：`tests/test_meta.py` 把两段式的版本号当作验收标准编号。本任务没有提交，任务 23.6 统一提交。
+
+#### 改动
+
+- `llm_framework/supervisor.py`：
+  - `backend_env` 在设置 `HF_HUB_OFFLINE`、`PYTHONUNBUFFERED` 之后设置 `env["VLLM_NO_USAGE_STATS"] = "1"` 和 `env["DO_NOT_TRACK"] = "1"`，覆盖从 `environ` 复制来的同名变量。不修改 `VLLM_DO_NOT_TRACK`。docstring 写出 3.14 和原因：vLLM 默认向 `https://stats.vllm.ai` 发送使用统计，`HF_HUB_OFFLINE=1` 不能关闭它；`VLLM_DO_NOT_TRACK=0` 时 vLLM 不读取 `DO_NOT_TRACK`，但 `VLLM_NO_USAGE_STATS=1` 仍关闭统计。
+  - 模块 docstring 的需求列表加上 3.14（与 design.md 第 7 节的标题相同）。
+- `tests/test_backend_env.py`（新文件）：`test_backend_env_turns_off_vllm_usage_stats`，6 个参数化用例：两个变量都没有设置；都为空字符串；都为 `0`；都为 `false`；都为 `1`；只有 `VLLM_DO_NOT_TRACK=0`。每个用例检查 `backend_env(environ, "")` 的结果中两个变量都是 `"1"`。只写示例测试；模块 docstring 写出 design.md 的理由，测试 docstring 写出 3.14 和为什么重要。
+- `tests/support/fake_backend_server.py`：`RECORDED_ENV` 增加 `VLLM_NO_USAGE_STATS`、`DO_NOT_TRACK` 和 `HF_HUB_DISABLE_TELEMETRY`。
+- `tests/test_framework_e2e.py::test_backend_gets_local_files_and_raw_args`：启动 Framework 时把这三个变量都设为 `0`，检查 `--record` 记录的三个值都是 `"1"`。docstring 的编号改为 `3.4、3.5、3.14、4.6、6.14`，并写出理由（只测 `backend_env` 发现不了 `app.main` 没有把它的结果交给 Supervisor 的错误；`HF_HUB_DISABLE_TELEMETRY` 的检查确认 README 按 6.14 写的内容成立）。模块 docstring 的需求列表加上 3.14、6.14。
+- `tests/test_meta.py`：见下面"`tests/test_meta.py` 的修复"。
+- 没有修改 README（任务 23.5）、`docs/test/unit-test-report.md`（任务 23.6）、requirements.md、design.md、tasks.md 和 `tasks.meta.json`。
+
+#### `tests/test_meta.py` 的修复
+
+- 修复前的统计（一次性脚本，没有保存）：在增加本任务的测试之前，`tests/test_*.py` 中有 122 个测试函数。每一个的 docstring 都以"验证 需求号.条号、…："开头，并且开头部分只有编号和"、"（正则表达式 `验证 (\d+\.\d+(?:、\d+\.\d+)*)：` 从开头匹配全部 122 个）。开头之后的文字中有 53 处两段式数字：版本号（`test_start_script.py` 的 3.10、3.11、3.14、3.15、1.0、2.0）、参数值（0.7、0.92、0.5）和对其他验收标准的引用（例如 `test_download_success` 的"（3.4）"和"（2.10）"）。需求 1 至 5 和需求 8 共 80 条验收标准。只从开头部分读取编号时，只缺 3.14；按整个 docstring 读取时，一条也不缺。所以只从开头读取编号不需要修改任何已有测试的 docstring。增加本任务的测试之后是 123 个函数，全部符合这个格式。
+- 修改：删除 `_CRITERION`，改用 `_LEAD = re.compile(r"验证 (\d+\.\d+(?:、\d+\.\d+)*)：")`，用 `match` 从 docstring 的开头匹配。第一项检查改为"每个测试的 docstring 都以这一部分开头"（原来是"docstring 中有至少一个编号"）。覆盖的编号只取这一部分中用"、"分开的编号。两条失败信息也相应修改。模块 docstring 说明只读取开头部分；测试 docstring 说明为什么版本号不能算作编号：两段式的版本号与 `需求号.条号` 的写法相同，只看数字不能区分；把开头之后的数字算作编号时，没有测试的验收标准也被当作已覆盖（例如"3.11 至 3.14"使 3.14 被当作已覆盖）。
+- 7.6 的检查含义没有改变：仍然检查每个测试写出它验证的编号，以及全部编号覆盖每一条验收标准。改变的是从哪里读取编号。开头部分的格式是 tasks.md 约定的已有写法，全部测试都已符合。
+- 确认（在 `mktemp -d` 创建的仓库副本 `/tmp/llmfw-232-S6r3Cu` 中进行，没有修改工作区；检查后已用 `rm -rf` 删除这个目录）：
+  - 修复前：去掉两个新测试 docstring 中的 3.14。`test_backend_gets_local_files_and_raw_args` 的开头改为"验证 3.4、3.5、4.6、6.14："。`test_backend_env_turns_off_vllm_usage_stats` 只有 3.14 一个编号，直接删除会使"每个测试都有编号"的检查失败，不能说明误判，所以开头改为"验证 3.4："（3.4 已有其他测试）。旧的 `test_meta.py` 通过（1 passed）。这证明了误判：没有测试的开头写出 3.14，但 `test_start_script.py` 中的"3.11 至 3.14"使 3.14 被当作已覆盖。
+  - 修复后：在同一个副本中换成新的 `test_meta.py`，它失败，信息为"以下验收标准没有出现在任何测试 docstring 开头的「验证 …：」中：3.14"。
+  - 恢复两个 docstring（`diff -r` 确认副本的 `tests/` 与工作区相同）：新的 `test_meta.py` 通过。
+  - 另外检查开头格式：把 `test_unsupported_python_fails` 的开头改为"验证 5.4、5.7（Python 3.11 至 3.14）："，新的 `test_meta.py` 失败，列出这个测试。恢复后通过。
+
+#### 验证
+
+- `.venv-test/bin/pytest tests/test_backend_env.py tests/test_framework_e2e.py tests/test_meta.py`（修复 `test_meta.py` 之后）：33 个通过（6 + 26 + 1），0 个失败，0 个跳过，pytest 报告 19.83 秒，墙钟 20.06 秒。修复之前也运行过一次：33 个通过。
+- `.venv-test/bin/pytest -q -rfEs`（完整测试）：179 个通过，0 个失败，0 个跳过，2 个 deselected（`test_integration.py` 的两个测试），pytest 报告 42.96 秒，墙钟 43.22 秒（7.3 要求 60 秒以内）。任务 23.1 是 173 个，本任务增加 6 个参数化用例。运行后没有遗留的 `run_framework.py`、`fake_backend_server.py` 或 `sleep(600)` 进程。
+- 变异检查（一次性检查，在上面的仓库副本中修改产品代码；每次检查后从工作区复制回原文件，用 `cmp` 确认）：
+  - `backend_env` 不设置这两个变量：`test_backend_env.py` 的 6 个用例中 5 个失败（都为 `1` 的用例通过，因为复制来的值已经是 `1`）；端到端测试在 `VLLM_NO_USAGE_STATS` 的检查处失败。
+  - `app.main` 不使用 `backend_env` 的结果（改为 `dict(os.environ)`）：`test_backend_env.py` 全部通过；端到端测试失败（在第一项环境变量检查 `HF_HUB_OFFLINE` 处）。这说明只测 `backend_env` 发现不了这种错误。
+  - `ensure_model` 不设置 `HF_HUB_DISABLE_TELEMETRY=1`：端到端测试在 `HF_HUB_DISABLE_TELEMETRY` 的检查处失败。
+- `git diff --check`：没有输出，退出码 0。
+
+#### 设计没有写明的实现决定
+
+1. `test_backend_env.py` 用一个参数化的测试函数，6 个用例的 id 为 `unset`、`empty`、`0`、`false`、`1`、`only-VLLM_DO_NOT_TRACK=0`。它把两个变量放在一个字典中比较，失败信息同时显示两个值。
+2. "只有 `VLLM_DO_NOT_TRACK=0`"的用例只检查两个变量是 `"1"`，不检查 `VLLM_DO_NOT_TRACK` 仍为 `0`。原因：3.14 不规定 `VLLM_DO_NOT_TRACK` 的值，design.md 只说明 Framework 不需要修改它。
+3. 端到端测试用 `start_framework` 的关键字参数设置这三个变量（与 `HF_TOKEN` 的设置方式相同，经 `child_env` 进入 Framework 的进程环境变量）。三个值的检查放在原有的 `HF_HUB_OFFLINE` 和 token 检查之后。
+4. `test_meta.py` 的开头格式要求"验证"之后有一个空格，编号之间用"、"，结尾用全角"："，与全部现有 docstring 的写法相同。格式不对的测试被列为"不以「验证 需求号.条号、…：」开头"，不会被忽略。没有检查开头中的编号是否是已有的验收标准（原来的检查也不做）。
+5. `supervisor.py` 和 `test_framework_e2e.py` 的模块 docstring 的需求列表加上本任务涉及的编号。`test_meta.py` 不读取模块 docstring；这只使说明与内容一致。
+
+#### 遗留问题
+
+- 任务 23.1 的遗留问题（`test_meta.py` 把两段式的版本号当作编号）已按协调者的决定在本任务中修复。本文件检查点 19"设计决定"第 2 条描述旧的正则表达式和这个已知限制，是历史记录，没有修改。现在的规则以本节为准。
+- `docs/test/unit-test-report.md` 的"测试覆盖"一节仍按旧的方法描述 `test_meta.py`（"写出至少一个编号"），"已知限制"一段说 Python 版本"3.11"会被当作编号。这一节还提到 `test_meta.py` 中的 `INTEGRATION_ONLY`，任务 20.1 已删除这个名称。任务 23.6 更新这份报告时要按本节修改。
+
+### 任务 23.3：修复创建 socket 失败时的错误处理（4.7）
+
+本任务修复 design.md 记录的缺陷：创建 socket 失败时，`Service.__init__` 抛出普通的 `OSError`，不符合 4.7。先写重现缺陷的测试，确认它在修复前失败，然后修改代码（AGENTS.md 第 4 节）。本任务没有提交，任务 23.6 统一提交。
+
+#### 缺陷
+
+- `Service.__init__` 在 `try` 之外构造 `_Server(...)`。`_Server` 是 `socketserver.TCPServer` 的子类，`TCPServer.__init__` 按 `address_family` 调用 `socket.socket(...)` 创建 socket（`/usr/lib/python3.12/socketserver.py` 第 453 行）。
+- 内核没有 IPv6 时，`socket(AF_INET6)` 返回 `EAFNOSUPPORT`。这时 `Service.__init__` 抛出普通的 `OSError`，不是 `ServiceBindError`。
+- `app.main` 第 6 步只捕获 `ServiceBindError`，所以 Python 输出 traceback，输出中没有 `HOST`、`PORT`。4.7 要求输出 `HOST` 的值、`PORT` 的值和原因。
+
+#### 改动
+
+- `tests/test_service.py`：增加 `test_bind_fails_when_kernel_has_no_ipv6`，`host` 参数化为 `::1` 和 `::`（2 个用例）。
+  - 测试先用 `free_port()` 取得端口，再用 `monkeypatch.setattr(socket, "socket", socket_without_ipv6)` 替换 `socket.socket`。
+  - `family == socket.AF_INET6` 时，替换函数抛出 `OSError(errno.EAFNOSUPPORT, os.strerror(errno.EAFNOSUPPORT))`。异常类型、`errno` 和 `strerror` 与 CPython 中 `socket(2)` 失败时相同。其他地址族调用原来的 `socket.socket`，参数不变。
+  - 检查 `Service(host, port, MODEL_ID)` 抛出 `ServiceBindError`。用已有的 `_assert_bind_error` 检查信息含 `HOST=<host>`、`PORT=<port>` 和 `Address family not supported by protocol`。
+  - docstring 以"验证 4.7："开头，写出理由：内核没有 IPv6 的机器上，用户要看到哪个配置项不可用，而不是 traceback。docstring 也写出 AGENTS.md 第 4 节（先写能重现缺陷的测试）。
+- `llm_framework/service.py`：`Service.__init__` 中构造 `_Server(...)` 的一行放进 `try`。捕获 `OSError` 后抛出 `ServiceBindError(host, port, exc.strerror or str(exc))`（`from exc`）。原因的取法与已有的绑定失败分支相同。这时还没有 `self._server`，所以不调用 `server_close()`。注释写出原因。`_Server` 以 `bind_and_activate=False` 构造，`TCPServer.__init__` 在创建 socket 之后不做其他操作，所以这个分支中没有要关闭的 socket。
+- 没有修改 `app.py`：修复后，创建 socket 失败也抛出 `ServiceBindError`，`app.main` 第 6 步已有的处理（输出信息，返回 1）适用。没有修改 README、requirements.md、design.md、tasks.md 和 `tasks.meta.json`。
+
+#### 修复前测试失败的证据
+
+写完测试后，在修改 `service.py` 之前运行：
+
+```
+.venv-test/bin/pytest tests/test_service.py -k test_bind_fails_when_kernel_has_no_ipv6 -q -rfEs --tb=line -p no:cacheprovider
+```
+
+pytest 的退出码为 1，结果为 `2 failed, 40 deselected in 0.32s`：
+
+```
+FAILED tests/test_service.py::test_bind_fails_when_kernel_has_no_ipv6[::1] - OSError: [Errno 97] Address family not supported by protocol
+FAILED tests/test_service.py::test_bind_fails_when_kernel_has_no_ipv6[::] - OSError: [Errno 97] Address family not supported by protocol
+```
+
+两个用例都因为普通的 `OSError` 失败，`pytest.raises(ServiceBindError)` 不捕获它。第一次运行用默认的 `--tb`，traceback 显示异常的路径：修复前 `service.py` 第 125 行 `self._server = _Server(plan, port, _handler_class(self))`；`service.py` 第 105 行 `super().__init__((plan.bind_host, port), handler, bind_and_activate=False)`；`socketserver.py` 第 453 行 `self.socket = socket.socket(self.address_family, ...)`。异常从这里传出 `Service.__init__`，与 design.md 描述的缺陷相同。
+
+#### 验证
+
+- `.venv-test/bin/pytest tests/test_service.py tests/test_framework_e2e.py -q -rfEs`（修复后）：68 个通过（`test_service.py` 42 个，其中本任务增加 2 个；`test_framework_e2e.py` 26 个），0 个失败，0 个跳过，pytest 报告 23.80 秒，墙钟 24.04 秒。
+- `socket.socket` 的恢复（一次性检查）：用 `pytest -v` 和 3 个节点 ID，按顺序运行新测试、`test_bind_ipv6_any_is_dual_stack` 和 `test_bind_specific_address_only`：6 个通过。后两个测试在新测试之后创建 AF_INET6 的 socket，并绑定 `::`、`0:0:0:0:0:0:0:0` 和 `::1`。所以测试结束后，monkeypatch 已恢复 `socket.socket`。
+- `.venv-test/bin/pytest -q -rfEs`（完整测试）：181 个通过，0 个失败，0 个跳过，2 个 deselected（`test_integration.py` 的两个测试），pytest 报告 42.24 秒，墙钟 42.52 秒（7.3 要求 60 秒以内）。任务 23.2 是 179 个，本任务增加 2 个参数化用例。`tests/test_meta.py` 通过（新测试的 docstring 以"验证 4.7："开头）。运行后没有遗留的 `run_framework.py`、`fake_backend_server.py` 或 `sleep(600)` 进程。
+- `git diff --check`：没有输出，退出码 0。
+
+#### 设计没有写明的实现决定
+
+1. 用函数替换 `socket.socket`，不用子类。`TCPServer.__init__` 在调用时从 `socket` 模块读取 `socket.socket`，所以替换模块属性就能使 `_Server` 创建 socket 失败。替换函数的第一个参数是 `family`（默认值 `-1`，与 `socket.socket` 相同），其他参数原样传给原来的类。
+2. 端口在替换之前取得。替换期间，测试只尝试创建一个 socket（`_Server` 的 AF_INET6 socket），所以"其他地址族调用原来的类"这个分支在本测试中不执行。它只保证替换期间创建的其他 socket 不受影响。
+3. 原因用字符串 `Address family not supported by protocol` 检查（tasks.md 和 design.md「未核实的内容」第 3 项情况 C 的原文），不用 `os.strerror(errno.EAFNOSUPPORT)`。这个字符串是用户在 Linux 上看到的原因。替换函数用 `os.strerror` 构造异常，与 CPython 相同；本机（glibc）上两者相同。
+4. 新测试放在 `test_service.py` 末尾，排在其他 4.7 的绑定失败测试之后。
+
+#### 遗留问题
+
+- 没有需要用户决定的问题。
+- `docs/test/unit-test-report.md` 中的测试数量（166 个）由任务 23.6 更新。任务 23.2 的遗留问题已经记录这份报告要更新。
+- 本测试在测试进程中模拟内核没有 IPv6。真实的 Framework 进程中的行为（design.md 情况 C 的预期：退出码 1；原因为 `Address family not supported by protocol`；输出有 `HOST`、`PORT`）由任务 24.2 在容器中验证。
+### 任务 23.4：代理变量（7.10、7.14）
+
+本任务按 design.md「代理变量」修改测试代码：conftest 删除代理变量；集成测试用两个纯函数构造环境变量；增加检查它们的普通测试和代理变量的端到端回归测试；`check_suite.py` 增加条件 (g)。产品代码没有修改（design.md：根本原因在测试代码中）。本任务没有提交，任务 23.6 统一提交。
+
+#### 修复前的证据
+
+修改任何文件之前运行。一个一次性的 Python 包装程序绑定 `("127.0.0.1", 0)`，不调用 `listen()`，在运行期间一直持有这个端口（连接被拒绝）。它把 7.10 列出的 8 个代理变量都设为 `http://127.0.0.1:56471`，然后运行：
+
+```
+.venv-test/bin/pytest -q -rfEs --tb=line -p no:cacheprovider
+```
+
+（外面用 `timeout -s INT -k 30 1200`。`-p no:cacheprovider` 使失败的结果不写进 `.pytest_cache`。）
+
+- 结果：31 个失败，150 个通过，0 个跳过，2 个 deselected，pytest 报告 27.26 秒，墙钟 27.53 秒，退出码 1。运行后没有遗留的 `run_framework.py`、`fake_backend_server.py` 或 `sleep(600)` 进程。
+- 失败的分布与 design.md 记录的相同：`test_framework_e2e.py` 17 个，`test_downloader.py` 14 个。其他测试都通过（design.md 记录时是 135 个，现在是 150 个）。第一个错误是 `httpcore2.ConnectError: [Errno 111] Connection refused`：发往替身的请求连接代理端口被拒绝。
+- 失败的位置（`--tb=line`，行号是本任务修改之前的文件）：
+  - `llm_framework/downloader.py:272`（`raise DownloadError`，"下载失败：无法连接"），10 个。它们在测试进程中调用 `ensure_model`：`test_download_success`、`test_only_missing_files_are_downloaded`、`test_auth_error_fails_even_with_complete_copy[401]`、`[403]`、`test_not_found_fails_even_with_complete_copy`、`test_unreachable_uses_complete_copy`、`test_all_requests_go_to_hf_endpoint`、`test_progress_shows_downloaded_and_total`、`test_server_error_reports_original_message`、`test_no_response_within_timeout_is_unreachable`。
+  - `tests/test_downloader.py:326`，2 个：`test_token_is_sent_with_every_request`、`test_empty_token_is_anonymous_even_with_saved_token`（运行 `ensure_model` 的子进程以非零退出码结束）。
+  - `tests/test_downloader.py:413`（`test_unwritable_model_cache_fails`，期望 `PermissionError`）和 `:426`（`test_failed_download_keeps_complete_files`，期望替身的文件错误），各 1 个。两者得到的都是"无法连接"。
+  - `tests/test_framework_e2e.py:103`（`wait_line` 没有等到 Ready 行，Framework 在下载失败后以 1 退出），11 个：`test_main_flow_with_fake_backend`、`test_backend_gets_local_files_and_raw_args`、`test_switching_backend_keeps_api_base_url`、`test_ipv6_host`、`test_ready_line_within_2_seconds`、`test_backend_exit_is_reported[after-ready-exit-code]`、`[after-ready-signal]`、`test_signal_stops_backend_and_exits_0[SIGTERM]`、`[SIGINT]`、`test_sigkill_after_stop_grace`、`test_spawned_processes_end_before_exit`。
+  - `tests/test_framework_e2e.py:350`（`test_effective_config_printed_before_first_hub_request`，`hub.request_times` 为空）、`:367`（`test_token_never_printed`，没有回显的 `authorization=Bearer ***`）、`:381`（`test_download_not_found_exits_with_1`，没有 404 的信息）、`:588`（`test_signal_during_download_exits_0_and_keeps_files`），各 1 个；`:508`（`test_backend_exit_is_reported[before-ready-exit-code]`、`[before-ready-signal]`，Backend 没有启动，没有"Backend_Process 已退出"），2 个。
+- 结论：全部失败都发生在下载步骤，与 design.md 的根本原因相同。
+
+#### 改动
+
+- `tests/conftest.py`：
+  - 定义 `PROXY_VARS`（7.10 列出的 8 个名称）。
+  - 导入时的删除循环增加一个条件：名称转为小写后等于 `PROXY_VARS` 中的一个名称（只可能是 4 个小写名称之一）。所以 8 个名称和大小写混合的写法（例如 `Https_Proxy`）都被删除。删除在删除 `HF_*` 的同一个循环中进行。`ORIGINAL_ENVIRON` 仍在删除之前保存，保留这些变量。`ORIGINAL_ENVIRON` 的注释改为说明它包括代理变量（7.14）。
+- `tests/test_integration.py`：
+  - 增加纯函数 `_start_script_env(environ, backend)`：`environ` 的副本，加 `BACKEND` 和 Env_Example 中的 `MODEL_ID`、`BACKEND_ARGS`；代理变量不改动、不追加。`StartScript.__init__` 用 `_start_script_env(ORIGINAL_ENVIRON, backend)` 启动 start.sh（原来的 3 行代码移到这个函数中）。
+  - 增加纯函数 `_example_env(environ)` 和常量 `EXAMPLE_NO_PROXY = "127.0.0.1,::1,localhost"`：`no_proxy` 和 `NO_PROXY` 各自改为"原值,127.0.0.1,::1,localhost"，原值为空或不存在时只有这 3 个地址。
+  - `_check_service`：在调用时计算 `_example_env(ORIGINAL_ENVIRON)`，用它运行 curl 示例和 Python 示例（原来用 `ORIGINAL_ENVIRON`）。流式请求的 `openai` 客户端增加 `http_client=openai.DefaultHttpx2Client(trust_env=False)`，`max_retries=0` 不变。名称按 `.venv-test` 中 openai 3.41.0 核对：`openai.DefaultHttpx2Client` 是导出的函数，返回 `httpx2.Client`。docstring 说明 `ORIGINAL_ENVIRON` 在调用时读取。
+  - `test_default_model_requirements` 改为在子进程中运行程序 `_MODEL_INFO_PROGRAM`：`sys.executable -c <程序> <PROJECT_ROOT/.env> <MODEL_ID>`，`cwd` 为项目根目录，环境变量为 `_start_script_env(ORIGINAL_ENVIRON, "vllm")`。程序用 `load_config(<Env_File>, os.environ)` 和 `hub_address()` 得到 HF_Hub 的地址，先在 stderr 输出这个地址，设置 `HF_ENDPOINT` 和 `HF_HUB_DISABLE_TELEMETRY=1`，再导入 `huggingface_hub`，调用 `HfApi(endpoint=<地址>).model_info(<MODEL_ID>, token=False, timeout=10)`，在 stdout 输出 `gated`、`private`、`safetensors_total` 的 JSON。测试在子进程失败时以 `result.stderr` 作为失败信息，然后检查 `gated` 为 `False`、`private` 为 `False`、`safetensors_total` 不为空且不超过 1,000,000,000。程序只输出 HF_Hub 的地址和模型信息，不输出其他配置值。docstring 增加在子进程中运行的理由。
+  - 模块 docstring 的需求列表加上 7.14，并说明这几个函数由 `tests/test_integration_env.py` 检查。
+- `tests/test_integration_env.py`（新文件，普通测试）：
+  - `test_integration_environments_keep_proxy_settings`（7.14）：输入 `PATH`、`no_proxy=corp.example`、`HTTPS_PROXY=http://proxy.example:3128`（没有 `NO_PROXY`）。检查 `_start_script_env(environ, "vllm")` 等于输入加 `BACKEND`、`MODEL_ID`、`BACKEND_ARGS`（所以每个代理变量的有无和值都与输入相同）；`_example_env(environ)` 等于输入，只有 `no_proxy` 为 `corp.example,127.0.0.1,::1,localhost`、`NO_PROXY` 为 `127.0.0.1,::1,localhost`；两个函数都不改变输入。
+  - `test_readme_examples_bypass_proxy`（7.14、6.13、6.11）：用 `fake_backend_server.start_in_thread()` 启动 Fake_Backend；用 `monkeypatch.setenv` 把 6 个代理变量（`no_proxy`、`NO_PROXY` 以外）设为 `closed_port_url()`，再用 `monkeypatch.setattr` 把 `tests.test_integration.ORIGINAL_ENVIRON` 换成 `dict(os.environ)`；然后用 `SimpleNamespace(backend="fake", remaining=lambda: 30.0)` 调用 `_check_service(<对象>, "http://127.0.0.1:<端口>/v1")`。`_check_service` 自己检查 curl 示例、Python 示例的回复和流式请求。
+- `tests/test_framework_e2e.py`：增加 `test_local_requests_ignore_proxy_variables`（4.4、4.5、2.10），放在 `test_ready_line_within_2_seconds` 之后。测试先把 `FILES` 写进 snapshot 目录，用 `write_complete_copy` 写 Complete_Copy 记录；然后启动 Framework，`HF_ENDPOINT` 为一个 `closed_port_url()`，`PROXY_VARS` 的 8 个变量都为另一个 `closed_port_url()`。检查：stderr 中有 `警告：无法连接 HF_Hub：<HF_ENDPOINT>。使用 Model_Cache 中已有的副本`；进入 Ready；经 Service 的 `POST /v1/chat/completions` 得到 `REPLY`；SIGTERM 后退出码为 0。模块 docstring 的需求列表加上 2.10 和 4.4。
+- `tests/support/check_suite.py`：增加条件 (g)，在 (f) 之后运行。脚本自己定义 `PROXY_VARS`（不导入 conftest），绑定 `("127.0.0.1", 0)` 但不调用 `listen()`，把 8 个代理变量都设为 `http://127.0.0.1:<端口>`，其他环境变量与 (a) 相同（`_base_env()`）。pytest 结束后关闭这个 socket。`report()` 不需要修改：名称不是 `f` 的条件都按 (a) 至 (d) 的规则检查。模块 docstring 的条件列表和检查说明加上 (g)。
+- 没有修改产品代码、README（任务 23.5）、`docs/test/unit-test-report.md`（任务 23.6）、requirements.md、design.md、tasks.md 和 `tasks.meta.json`。没有改动任务 23.1 至 23.3 的改动。
+
+#### 验证
+
+- 新测试：`.venv-test/bin/pytest tests/test_integration_env.py "tests/test_framework_e2e.py::test_local_requests_ignore_proxy_variables" tests/test_meta.py -q -rfEs -p no:cacheprovider`：4 个通过，0 个失败，0 个跳过，2.33 秒。
+- 完整测试，普通环境：`.venv-test/bin/pytest -q -rfEs`：184 个通过，0 个失败，0 个跳过，2 个 deselected（`test_integration.py` 的两个测试），pytest 报告 44.25 秒，墙钟 44.54 秒（7.3 要求 60 秒以内）。任务 23.3 是 181 个，本任务增加 3 个。
+- 完整测试，8 个代理变量都指向已关闭的本机端口（与"修复前的证据"相同的包装程序，端口 54013，命令 `.venv-test/bin/pytest -q -rfEs`）：184 个通过，0 个失败，0 个跳过，2 个 deselected，pytest 报告 44.55 秒，墙钟 44.83 秒。修复前同样的运行有 31 个失败。
+- 两次完整测试之后：没有遗留的 `run_framework.py`、`fake_backend_server.py` 或 `sleep(600)` 进程；`/tmp` 中没有 `llm-framework-test-hf-home-*` 目录。
+- 集成测试只收集，不运行（任务 25 运行）：`.venv-test/bin/pytest -m integration --collect-only -q -p no:cacheprovider` 收集到 `test_default_model_requirements` 和 `test_both_backends`，`2/186 tests collected (184 deselected)`。
+- 变异检查（一次性检查，在 `mktemp -d` 创建的仓库副本 `/tmp/llmfw-234-0OBXfa` 中修改文件，没有修改工作区；检查后已用 `rm -rf` 删除这个目录）：
+  - `_check_service` 用 `dict(ORIGINAL_ENVIRON)` 代替 `_example_env(ORIGINAL_ENVIRON)`：`test_readme_examples_bypass_proxy` 失败，位置是 curl 示例退出码的检查（curl 连接代理被拒绝）。
+  - 流式请求去掉 `http_client=openai.DefaultHttpx2Client(trust_env=False)`：`test_readme_examples_bypass_proxy` 失败，`openai.APIConnectionError`（`httpx2.ConnectError: [Errno 111] Connection refused`）。
+  - `supervisor.py` 的 `_check_ready` 改用 `urllib.request.urlopen`（它读取代理变量）：`test_local_requests_ignore_proxy_variables` 在 15.87 秒后失败（没有等到 Ready 行）；同样的修改下 `test_main_flow_with_fake_backend` 通过。所以只有新测试能发现这种错误。
+  - 恢复后，上面两个文件的 3 个测试都通过。
+- 一次性检查（没有保存为测试）：
+  - conftest 删除大小写混合的写法：设置 `Http_Proxy`、`HTTPS_PROXY`、`all_proxy`、`No_Proxy` 和 `FTP_PROXY` 后导入 `tests.conftest`。`os.environ` 中只剩 `FTP_PROXY`（不在 7.10 的范围内）；`ORIGINAL_ENVIRON` 保留全部 5 个。检查后删除了导入时创建的会话临时目录。
+  - `_MODEL_INFO_PROGRAM` 对 HF_Hub 替身运行（不读取真实的 `.env`，不访问外网）：Env_File 是 `mktemp -d` 目录中的临时文件，内容为 `HF_ENDPOINT=<替身地址>/`；环境变量只有 `PATH`、临时 `HF_HOME`、`BACKEND`、`MODEL_ID`、`BACKEND_ARGS`。退出码 0；stderr 为 `HF_Hub 的地址：<替身地址>`（末尾的 `/` 已去掉）；stdout 为一行 JSON（替身不返回 `gated` 等字段，所以都是 `null`）；替身只收到一个请求 `GET /api/models/Org/Tiny-Model`，没有 `authorization` 头。检查后删除了临时目录。
+  - `check_suite.py` 条件 (g) 的连接（用替代函数代替 `run_pytest`，不运行 pytest；替代 `_tree_state`，不读取 `.env`）：(g) 在 (f) 之后运行；8 个代理变量都是 `http://127.0.0.1:39751`；环境中没有 Config_Item；运行期间连接这个端口被拒绝；`main()` 返回后这个端口可以重新绑定（socket 已关闭）；报告中有 (g) 一行，与 (a) 比较。替代函数不运行 pytest，所以 (f) 的检查失败、`main()` 返回 1，这是预期的结果。`check_suite.py` 的完整运行在任务 23.6。
+- `git diff --check`：没有输出，退出码 0。
+
+#### 设计没有写明的实现决定
+
+1. conftest 的删除条件写成 `_key.lower() in PROXY_VARS`。转为小写的名称只可能等于其中的 4 个小写名称，所以这与"名称转为小写后是 `http_proxy`、`https_proxy`、`all_proxy` 或 `no_proxy`"相同。`FTP_PROXY` 等其他以 `_proxy` 结尾的变量不删除（7.10 只列出 8 个名称）。
+2. `_MODEL_INFO_PROGRAM` 从命令行参数得到 Env_File 的路径和 `MODEL_ID`，测试传入 `PROJECT_ROOT / ".env"`（与 `run_framework.py <Env_File 路径>` 相同的方式）。理由：可以用临时 Env_File 和替身检查这个程序，不读取真实的 `.env`（上面的一次性检查）。
+3. 子进程的时限 `MODEL_INFO_LIMIT_S = 60` 秒，与 `GPU_QUERY_LIMIT_S` 相同的写法：超时时 `subprocess.run` 结束子进程并抛出 `TimeoutExpired`。`model_info` 的 `timeout=10` 不包括域名解析的时间，所以另设这个上限。
+4. 模型没有 safetensors 信息时，程序输出 `"safetensors_total": null`，测试检查它不为空（原来的测试检查 `info.safetensors is not None`）。成功时测试输出子进程的 stderr（HF_Hub 的地址）和 stdout（JSON），供集成测试的日志使用。
+5. `_example_env` 只把空字符串当作"原值为空"。只含空白的原值保留，后面加 3 个地址。
+6. `test_readme_examples_bypass_proxy` 除了替换 `ORIGINAL_ENVIRON`，还用 `monkeypatch.setenv` 在测试进程的 `os.environ` 中设置这 6 个变量，然后把 `ORIGINAL_ENVIRON` 换成 `dict(os.environ)`（即"当前环境加 6 个代理变量"）。理由：流式请求在测试进程中发出，conftest 已删除测试进程中的代理变量；不设置时，去掉 `trust_env=False` 也不会使测试失败，design.md 写的理由就不成立。上面的第二个变异检查确认了这一点。测试结束时 monkeypatch 恢复两者。
+7. 替代 `StartScript` 的对象是 `SimpleNamespace(backend="fake", remaining=lambda: LIMIT_S)`，`LIMIT_S = 30` 秒（两个示例子进程和流式请求的时限，只在失败时才会等这么久）。Fake_Backend 不检查 `model`，所以示例中的模型名称不用替换；地址不是 `http://127.0.0.1:8000/v1`，所以 `_check_service` 按 6.5 替换示例中的地址，这一段代码也被执行。
+8. 单元测试中的"已关闭的本机端口"用 conftest 已有的 `closed_port_url()`（绑定后立即关闭），不持有 socket。理由：代码正确时请求不发往这个端口；代码错误时请求发往这个端口，连接被拒绝（即使有其他进程恰好监听这个端口，请求也几乎一定失败），所以不会得到错误的"通过"。`check_suite.py` 的 (g) 按 design.md 持有 socket。
+9. 端到端测试中 `HF_ENDPOINT` 和代理变量用两次 `closed_port_url()` 得到的地址。2.10 的警告用正则表达式匹配 stderr 中的 `警告：无法连接 HF_Hub：<HF_ENDPOINT>。使用 Model_Cache 中已有的副本`，`<HF_ENDPOINT>` 用 `re.escape`。
+10. `check_suite.py` 的 (g) 在 (f) 之后运行，所以报告中的顺序是 (a) 至 (g)。"说明"一列写出代理变量的值。
+
+#### 遗留问题
+
+- 没有需要用户决定的问题。
+- `check_suite.py` 的 (g) 只用替代函数检查了连接，没有完整运行（任务 23.6）。
+- 集成测试没有运行（任务 25）。`test_default_model_requirements` 的程序只对替身运行过；真实 HF_Hub 返回的 `gated`、`private`、`safetensors_total` 由任务 25 检查。
+- conftest 删除代理变量之后，集成测试的 pytest 进程中也没有代理变量，所以流式请求即使不用 `trust_env=False` 也不经过代理。`trust_env=False` 使这一点不依赖 conftest，`test_readme_examples_bypass_proxy` 检查它。
+- `tests/support/project_copy.py` 的 `project_env()` 仍删除名称以 `_proxy` 结尾的变量。conftest 已删除其中的 8 个名称，这一步对它们是重复的，但它还删除 `ftp_proxy` 等其他名称，结果正确。本任务没有修改它。
+- `docs/test/unit-test-report.md` 中的测试数量由任务 23.6 更新：现在是 184 个。
+
+### 任务 23.5：README 和 README 的测试（6.9、6.12、6.13、6.14）
+
+本任务按 design.md「README 大纲」修改 `README.md`，按「README 6.12、6.13 的测试」和「3.14、6.14 的测试」增加 README 的测试，并使 `test_signal_stops_backend_and_exits_0` 检查整行停止信息。本任务没有提交，也没有暂存，任务 23.6 统一提交。
+
+#### 改动
+
+- `README.md`：
+  - "运行前提"（6.2）：vLLM 一项的"`BACKEND_ARGS` 中没有 `--gpu-memory-utilization` 时"改为"`BACKEND_ARGS` 中没有显存比例参数时"，并指向"常见错误"中"GPU 显存不足"的写法说明。
+  - 新的二级标题"停止 Framework"（6.12），放在"第一次使用"之后。原来"第一次使用"末尾的停止说明移到这里。内容：`Ctrl+C` 或 `SIGTERM`；顶格的 `text` 代码块中的整行停止信息 `[llm-framework] 收到 SIGINT，正在停止 Backend_Process。`（与 `supervisor.py` 相同），以及 `SIGTERM` 时的写法；收到信号后 30 秒内以退出码 0 结束，用 `echo $?` 查看；vLLM 停止时可能出现的三种输出；这些输出不是 Framework 的输出，不表示停止失败。
+  - "调用示例"（6.13）：在 Python 示例之后、"Service 提供以下接口"之前，增加代理变量的说明和一个 bash 代码块，内容是 design.md 给出的 `export no_proxy=...` 和 `export NO_PROXY=...` 两行。代码块不含 `curl `。
+  - "测试"（6.8）：前提改为列表：本机启用 IPv6 回环地址 `::1`；`PATH` 中有 `curl` 命令（一个测试运行"调用示例"中的 `curl` 示例）。不满足时相关的测试失败，不会跳过。
+  - "常见错误"中的"GPU 显存不足"（6.9）：第三个处理步骤删除"`BACKEND_ARGS` 中没有这个参数时，Framework 传入 `0.7`"。处理步骤之后增加显存比例参数的说明：两个名称 `--gpu-memory-utilization` 和 `--device-memory-utilization`；选项名中的 `-` 写成 `_` 的写法（开头的 `--` 除外）；选项和值之间用空格或 `=`；用 `--config` 文件设置显存比例不会生效（原因和处理方法）。"修改 `.env` 后，重新运行 `./start.sh`"仍是最后一句。
+  - 新的二级标题"使用统计"（6.14），放在"安全与局域网访问"之后（README 的最后一节）。
+- `tests/test_static_files.py`：增加 `import os`、`import pytest` 和常量 `_STOP_LINE`；增加 4 个测试函数（5 个测试用例）：
+  - `test_readme_explains_stop_output`（6.12）：`_STOP_LINE` 是"停止 Framework"一节中的一整行；该节包含 `Ctrl+C`、`SIGTERM`、`退出码 0`、`WARNING`、`force killing remaining process EngineCore`、`resource_tracker`、`semaphore`、`ERROR`、`EngineDeadError`、`不是 Framework 的输出`。
+  - `test_readme_call_examples_explain_proxy_variables`（6.13）："调用示例"一节包含带反引号的 8 个变量名和 `127.0.0.1`、`::1`、`localhost`。
+  - `test_readme_no_proxy_commands_keep_existing_value`（6.13，参数化 `unset`、`corp.example`）：找到 README 中唯一含 `no_proxy` 的顶格 bash 代码块，用 `bash -c` 运行"代码块 + `printenv no_proxy NO_PROXY`"。环境变量只有 `PATH` 和用例给定的变量。检查退出码为 0，输出分别是两行 `127.0.0.1,::1,localhost` 和两行 `corp.example,127.0.0.1,::1,localhost`。
+  - `test_readme_names_usage_stats_settings`（6.14）："使用统计"一节包含 `` `VLLM_NO_USAGE_STATS=1` ``、`` `DO_NOT_TRACK=1` ``、`` `HF_HUB_DISABLE_TELEMETRY=1` ``（带反引号）。
+- `tests/test_framework_e2e.py::test_signal_stops_backend_and_exits_0`：原来检查 stdout 包含 `收到 <信号名>`，改为检查 stdout 中有一整行等于 `[llm-framework] 收到 <信号名>，正在停止 Backend_Process。`。docstring 开头改为"验证 4.9、4.11、6.12："，并写出理由（README 6.12 引用这一整行；`supervisor.py` 的文字改变时测试失败，提醒同时修改 README 和 6.12 的测试）。模块 docstring 的需求列表加上 6.12。这个文件中的其他测试没有改动。
+- 没有修改产品代码、requirements.md、design.md、tasks.md、`tasks.meta.json` 和 `docs/test/` 中的报告。没有改动任务 23.1 至 23.4 的改动。
+
+#### 逐条对照
+
+| 验收标准 | 要求 | README 中的位置 | 结果 |
+|---|---|---|---|
+| 6.2 | Linux x86_64，不支持 Windows 和 macOS；Python 3.11 至 3.14；vLLM 需要 NVIDIA GPU；Transformers 可以用 CPU。大纲另有：没有显存比例参数时传 `--gpu-memory-utilization 0.7`，约 70% 显存空闲，可用 `BACKEND_ARGS` 调整 | "运行前提"的第 1 至 4 项 | 符合 |
+| 6.8 | 安装测试依赖的命令（含 pytest）、`pytest`、`pytest -m integration`；Test_Suite 不需要 GPU、网络和模型文件；Integration_Test 需要 GPU 和 Env_File，经 Start_Script 下载和加载真实模型；建议先运行一次 `./start.sh` 及原因（1800 秒包括安装和下载）。大纲另有：需要 `::1` 和 `curl` | "测试" | 符合。`::1` 和 `curl` 是本次增加的 |
+| 6.9 | 4 种错误各有终端输出和处理步骤；显存不足：改小 `MODEL_ID`、`--max-model-len`、`--gpu-memory-utilization`；没有显存比例参数（3.12 的定义）时传入 `0.7`；`--config` 文件不生效，要在 `BACKEND_ARGS` 中写显存比例参数 | "常见错误"的 4 个三级标题 | 符合。显存比例参数的说明与 3.12 一致：以 `--` 开头；第一个 `=` 之前的部分把 `_` 换成 `-` 后等于两个名称之一 |
+| 6.12 | vLLM 停止时可能出现的三种输出（WARNING 的 `force killing remaining process EngineCore`；`resource_tracker` 泄漏 semaphore 的警告；SIGINT 时有时有 ERROR 的 `EngineDeadError` traceback）；它们不是 Framework 的输出；Framework 输出停止信息并以退出码 0 结束时不表示停止失败。大纲另有：整行停止信息、30 秒、`echo $?` | "停止 Framework" | 符合 |
+| 6.13 | 设置了 6 个代理变量中的任意一个时，两个示例可能把请求发给代理；运行示例之前把 `127.0.0.1`、`::1`、`localhost` 加进 `no_proxy` 和 `NO_PROXY`。大纲另有：保留原值的两行 `export`，不含 `curl ` | "调用示例"中 Python 示例之后 | 符合 |
+| 6.14 | `VLLM_NO_USAGE_STATS=1`、`DO_NOT_TRACK=1` 关闭 vLLM 的使用统计，启动时的值不改变这个设置；访问 HF_Hub 之前设置 `HF_HUB_DISABLE_TELEMETRY=1`，关闭 huggingface_hub 的统计功能，启动时的值不改变这个设置；Backend_Process 继承这个值 | "使用统计"（"安全与局域网访问"之后） | 符合 |
+
+另外检查了 6.1（说明文字是简体中文；命令、Config_Item 名称、文件名和代码是英文，并放在反引号中）和 6.5（curl 示例仍是唯一含 `curl ` 的 bash 代码块，Python 示例仍是唯一的 python 代码块）。引用的文字取自代码：停止信息取自 `llm_framework/supervisor.py`（`_PREFIX` 加 `收到 {信号名}，正在停止 Backend_Process。`）；vLLM 的 WARNING 在 `.venv` 中 vLLM 0.32.0 的 `vllm/v1/utils.py` 中是 `[shutdown] Process manager: force killing remaining process %s pid %d`；`resource_tracker` 的警告在 `/usr/lib/python3.12/multiprocessing/resource_tracker.py` 中含 `leaked %s objects`；`https://stats.vllm.ai` 是 `vllm/envs.py` 中 `VLLM_USAGE_STATS_SERVER` 的默认值；`HF_HUB_DISABLE_TELEMETRY=1` 由 `llm_framework/downloader.py` 的 `ensure_model` 设置。
+
+#### 验证
+
+- 相关测试：`.venv-test/bin/pytest tests/test_static_files.py "tests/test_framework_e2e.py::test_signal_stops_backend_and_exits_0" tests/test_meta.py tests/test_integration_env.py -v -rfEs -p no:cacheprovider`：22 个通过，0 个失败，0 个跳过，3.40 秒。6.5 的测试 `test_readme_call_examples_use_default_address_and_model` 和 `test_readme_examples_bypass_proxy` 通过：两者都检查只有一个 curl 示例和一个 Python 示例。`tests/test_meta.py` 通过。
+- 完整测试（README 的最后修改之后）：`.venv-test/bin/pytest -q -rfEs`：189 个通过，0 个失败，0 个跳过，2 个 deselected（`test_integration.py` 的两个测试），pytest 报告 44.20 秒，墙钟 44.49 秒（7.3 要求 60 秒以内）。任务 23.4 是 184 个，本任务增加 5 个测试用例。README 最后几处文字修改之前也运行过一次：189 个通过，44.39 秒，墙钟 44.66 秒。
+- 两次完整测试之后：没有遗留的 `run_framework.py`、`fake_backend_server.py` 或 `sleep(600)` 进程；`/tmp` 中没有 `llm-framework-test-hf-home-*` 目录。
+- 集成测试只收集，不运行（任务 25 运行）：`.venv-test/bin/pytest -m integration --collect-only -q -p no:cacheprovider` 收集到 `test_default_model_requirements` 和 `test_both_backends`，`2/191 tests collected (189 deselected)`。
+- 变异检查（一次性检查，在 `mktemp -d` 创建的仓库副本 `/tmp/llmfw-235-J6hbjn` 中修改文件，没有修改工作区；检查后已用 `rm -rf` 删除这个目录）。每种修改只运行相关的测试：
+  - README 的停止信息改为 `[llm-framework] 收到 SIGINT，正在停止 Backend。`：`test_readme_explains_stop_output` 失败。
+  - README 中的"不是 Framework 的输出"改为"不由 Framework 输出"：`test_readme_explains_stop_output` 失败。
+  - 两行命令去掉 `export`：`test_readme_no_proxy_commands_keep_existing_value[unset]` 失败，`[corp.example]` 通过（从环境继承的变量已经是 export 的）。
+  - 两行命令不保留原值（`"127.0.0.1,::1,localhost"`）：`[corp.example]` 失败。
+  - 代码块中加一行 `# 然后运行 curl 示例`（含 `curl `）：6.5 的测试失败（`assert (2 == 1)`），运行代码块的测试通过。这确认新代码块含 `curl ` 时，6.5 的规则能发现它。
+  - 说明文字中的 `` `::1` `` 去掉反引号（代码块中仍有 `::1`）：`test_readme_call_examples_explain_proxy_variables` 失败。
+  - "使用统计"中的 `` `DO_NOT_TRACK=1` `` 改为 `` `VLLM_DO_NOT_TRACK=1` ``：`test_readme_names_usage_stats_settings` 失败。
+  - `supervisor.py` 的停止信息末尾改为 `正在停止 Backend_Process（最多 30 秒）。`：新的 `test_signal_stops_backend_and_exits_0` 的两个用例都失败；同样的修改下，原来的检查（包含 `收到 <信号名>`）两个用例都通过。
+  - 恢复后，以上 6 个测试（8 个用例）都通过；副本中的文件与工作区相同（`cmp`）。
+- `git diff --check`：没有输出，退出码 0。
+
+#### 设计没有写明的实现决定
+
+1. "运行前提"写"Framework 向 vLLM 传入 `--gpu-memory-utilization 0.7`"，没有照 tasks.md 和 design.md 大纲写"适配器传"。理由：README 的其他地方（"配置项"表、"GPU 显存不足"）都用 Framework 作主语，6.9 也写"Framework 按需求 3 第 12 条传入 `0.7`"；Glossary 中 Framework 包括全部 Backend_Adapter；README 在"运行前提"中还没有介绍"适配器"。改动的要点"没有显存比例参数时"与大纲相同。
+2. 停止信息放在顶格的 `text` 代码块中，作为单独的一行。`SIGTERM` 时的写法用文字说明。6.12 的测试检查它是该节中的一整行（比 design.md 写的"包含"更严格），与 e2e 测试检查的"整行"一致。顶格的 `text` 代码块不影响 `_FENCE` 的两条规则（curl 示例只在 bash 代码块中找，Python 示例只在 python 代码块中找）。
+3. vLLM 的 WARNING 写成"WARNING 级别的一行，其中有 `force killing remaining process EngineCore`"。理由：vLLM 0.32.0 的这一行前后还有其他内容（见上面的"逐条对照"），这段文字是它的一部分。
+4. `Backend_Process` 在"停止 Framework"中第一次出现时说明为"Framework 启动的 Backend 进程"。原来 README 只在"GPU 显存不足"的终端输出中有这个词。
+5. 6.13 和 6.14 的字符串检查带反引号（例如 `` `::1` ``、`` `DO_NOT_TRACK=1` ``），比 design.md 写的"包含"更严格。理由：示例的 API_Base_URL 中有 `127.0.0.1`，命令中有 `::1`、`localhost`、`no_proxy` 和 `NO_PROXY`，不带反引号时说明文字漏写它们也能通过；`VLLM_DO_NOT_TRACK=1` 也含 `DO_NOT_TRACK=1`。上面的变异检查确认了这两种情况：说明文字中的 `::1` 去掉反引号时测试失败；`VLLM_DO_NOT_TRACK=1` 代替 `DO_NOT_TRACK=1` 时测试失败。
+6. 运行代码块的测试用 `printenv no_proxy NO_PROXY`（子进程）读取结果，不用 bash 的 `$no_proxy`。理由：curl 和 Python 示例是子进程，只能读到 export 的变量。`printenv` 在任一个变量没有设置时退出码为 1，所以测试也检查退出码为 0。变异检查中，去掉 `export` 只有用这种方法才能发现。
+7. 子进程的环境变量只有 `PATH` 和用例给定的变量，不用 `child_env()`。理由：开发者环境中如果有 `BASH_ENV`，`bash -c` 会先运行它指定的文件；只用给定的变量，结果也不依赖 conftest 是否删除了代理变量。测试进程的环境不变。
+8. "测试"一节写"一个测试运行'调用示例'中的 `curl` 示例"，没有写 design.md「测试环境前提」中的"原样运行"和"Ubuntu 默认安装 curl"。理由：`_check_service` 在地址不同时替换示例中的地址（`test_readme_examples_bypass_proxy` 用 Fake_Backend 的地址）；本任务没有核实 Ubuntu 的各个版本是否默认安装 curl。
+9. 显存比例参数的说明放在"GPU 显存不足"的处理步骤之后、"修改 `.env` 后，重新运行 `./start.sh`"之前，使最后一句仍是重新运行。说明中没有写缩写（`--gpu-memory-util`）和大小写的规则：6.9 不要求这两点。
+10. `test_signal_stops_backend_and_exits_0` 的 docstring 开头加上 6.12：它检查 README 6.12 引用的那一行与 Framework 的输出相同。`tests/test_meta.py` 不检查需求 6，所以这不影响覆盖检查。
+11. 新测试按 README 的章节顺序放在已有的 README 测试之间：6.12 的测试在 6.3 的测试之后，6.13 的两个测试在 6.5 的测试之后，6.14 的测试在 6.8 的测试之后。7.7 的测试仍在最后。
+
+#### 遗留问题
+
+- 没有需要用户决定的问题。
+- `docs/test/unit-test-report.md` 中的测试数量由任务 23.6 更新：现在是 189 个。
+- design.md「测试环境前提」写的是"`test_integration_env.py` 原样运行 README 的 curl 示例（Ubuntu 默认安装 curl）"。实际的测试会替换示例中的地址（见决定 8）。本任务不修改 design.md，这里只记录这个差异。
+- README 的 6.1、6.2、6.4 的说明、6.6、6.7、6.9、6.10 仍按 design.md 由人工评审，本任务的逐条对照见上表。
+
+### 任务 23.6：检查点
+
+本任务运行完整的 Test_Suite 和 `tests/support/check_suite.py`，更新 `docs/test/unit-test-report.md`，并提交任务 23 的全部改动。本任务没有修改代码、测试和 README。
+
+#### 验证
+
+- 运行前：没有 pytest、`check_suite.py`、`run_framework.py`、`fake_backend_server.py`、`start.sh`、`llm_framework`、vLLM（包括 `EngineCore`）或 `transformers serve` 进程；8000 端口空闲；`/tmp` 中没有 `llm-framework-test-hf-home-*` 和 `llm-framework-check-suite-*` 目录。项目根目录有 `.env` 和 `.env.example`，两者的 SHA-256 都是 `e9f58d2246f8c76fb3a77b0d8eae6f768fe04a71513266f5dfdaa84ddf5389eb`。
+- 完整测试：`.venv-test/bin/pytest`（不带参数，输出写到仓库之外的日志文件）：189 个通过，0 个失败，0 个跳过，2 个 deselected（`test_integration.py` 的两个测试），pytest 报告 43.95 秒，墙钟 44.22 秒，退出码 0（7.2、7.3）。测试数量与任务 23.5 相同。运行后没有遗留的 pytest、`run_framework.py`、`fake_backend_server.py` 或 `sleep(600)` 进程；`/tmp` 中没有 `llm-framework-test-hf-home-*` 目录。
+- `check_suite.py`：用 `nohup` 在后台运行，日志为 `/tmp/llmfw-236-check-suite.log`，轮询日志和进程。脚本退出码 0，输出"全部检查通过。"，墙钟 272.12 秒。每个条件的结果（通过/失败/错误/跳过）：
+  - (a) 没有 `.env`：退出码 0，189/0/0/0，45.59 秒。
+  - (b) `.env` 含无效行、错误的值和不是 UTF-8 的字节：退出码 0，189/0/0/0，44.76 秒，结果与 (a) 相同。
+  - (c) 8 个 Config_Item 的任意值，`HF_HOME` 指向哨兵目录：退出码 0，189/0/0/0，45.30 秒，结果与 (a) 相同，哨兵文件不变。
+  - (d) 本脚本占用 `127.0.0.1:8000`：退出码 0，189/0/0/0，45.80 秒，结果与 (a) 相同。
+  - (e) 没有运行。脚本的说明为"没有在断网环境中验证（`unshare -rn true` 的退出码为 1：unshare: write failed /proc/self/uid_map: Operation not permitted）"。本机 `/proc/sys/kernel/apparmor_restrict_unprivileged_userns` 为 1，与任务 18.3 的原因相同。按 tasks.md，由任务 24.1 处理。
+  - (f) 临时测试启动长时间运行的子进程后失败：退出码 1，189/1/0/0，45.30 秒，pytest 的输出中有"测试会话结束时仍有后代进程在运行"。
+  - (g) 8 个代理变量都为 `http://127.0.0.1:51641`：退出码 0，189/0/0/0，44.96 秒，结果与 (a) 相同。这是 (g) 的第一次完整运行。
+  - 每个条件下副本中的 `.env`、`.env.example` 都不变，pytest 退出后都没有遗留进程（7.11、7.12）。`.venv-test` 中没有 `vllm` 和 `transformers`（7.2）。项目根目录的 `.env`、`.env.example` 不变。
+- `check_suite.py` 结束后：没有遗留进程；`/tmp` 中没有 `llm-framework-check-suite-*` 和 `llm-framework-test-hf-home-*` 目录；项目根目录的 `.env`、`.env.example` 的 SHA-256 与运行前相同。
+- 除 (e) 以外，没有不通过的条件，所以没有修复，也没有重新运行。
+- `tests/test_meta.py` 的统计（一次性脚本，用与 `test_meta.py` 相同的正则表达式和 `ast` 读取，没有导入 conftest，没有保存）：80 条验收标准（需求 1 有 19 条，需求 2 有 15 条，需求 3 有 14 条，需求 4 有 15 条，需求 5 有 10 条，需求 8 有 7 条）；17 个测试文件中有 131 个测试函数，每个的 docstring 都以「验证 …：」开头；没有缺少的编号；只有 1.5 只由 `test_integration.py` 覆盖。
+- 没有运行 `pytest -m integration`（任务 25）。
+- `git diff --check`：没有输出，退出码 0。
+
+#### 报告的更新（`docs/test/unit-test-report.md`）
+
+- 开头：写明本版的结果来自任务 23.6。
+- "测试覆盖"：
+  - 检查方法按任务 23.2 改写：只从 docstring 开头的「验证 需求号.条号、…：」读取编号，每个测试都必须有这一部分。增加只从开头读取编号的原因。
+  - 结果改为本次的数量：80 条验收标准（需求 3 增加了 3.14），17 个文件中的 131 个测试函数，pytest 收集 191 个测试，不带参数时运行 189 个。1.5 由 `test_integration.py::test_default_model_requirements` 覆盖。
+  - 删除已不成立的内容：任务 20.1 已删除的 `INTEGRATION_ONLY`；"已知限制"一段（Python 版本"3.11"被当作编号，任务 23.2 修复后不成立）；任务 18.2 按旧方法做的变异检查。变异检查改为任务 23.2 的结果。
+  - 写明任务 23.6 没有再次逐个阅读全部 131 个 docstring。
+- "测试套件条件检查"：写明任务 23.4 增加了条件 (g)；表格改为本次 (a) 至 (g) 的结果；"其他检查"增加脚本结束后没有遗留进程和临时目录；结论按本次结果修改：7.2 加上 (g) 和任务 24.1，7.3 的最长耗时改为 45.80 秒，7.10 加上 (g) 和任务 23.4 修复前的 31 个失败。(e) 的命令说明和脚本的自检保留，自检注明是任务 18.3 的结果。
+- "检查点 19 的完整运行"改为"任务 23.6 的完整运行"，写本次的结果。
+
+#### 任务 23 的总结
+
+- 23.1：vllm 适配器按 3.12 识别显存比例参数（两个名称、选项名中 `_` 的写法、带 `=` 的写法），Property 15 和示例测试按新规则重写。
+- 23.2：`backend_env` 为 Backend_Process 设置 `VLLM_NO_USAGE_STATS=1` 和 `DO_NOT_TRACK=1`（3.14），增加 `tests/test_backend_env.py` 和端到端检查；`tests/test_meta.py` 改为只从 docstring 开头读取编号。
+- 23.3：`Service.__init__` 把创建 socket 失败也转换为 `ServiceBindError`（4.7），重现缺陷的测试在修复前失败、修复后通过。
+- 23.4：conftest 删除代理变量；集成测试用 `_start_script_env`、`_example_env` 构造环境变量；增加 `tests/test_integration_env.py`、代理变量的端到端测试和 `check_suite.py` 的条件 (g)（7.10、7.14）。
+- 23.5：README 按 design.md 大纲修改（6.2、6.8、6.9、6.12、6.13、6.14），增加 README 的测试，停止信息的端到端检查改为检查整行。
+- 23.6：完整测试和 `check_suite.py` 通过（(e) 没有运行），更新 `docs/test/unit-test-report.md`，提交任务 23 的全部改动。
+
+#### 设计没有写明的实现决定
+
+1. 报告的条件表中，(a) 的"结果与 (a) 相同"一列写"—"，与任务 18.3 的报告相同。脚本对 (a) 输出"是"（与自己比较）。
+2. 报告只写本次的结果，不保留任务 18.3 的条件表和检查点 19 的完整运行结果。它们记录在本文件的检查点 19 一节和 git 历史中。
+3. `test_meta.py` 的统计用一次性脚本，不导入 `tests.test_meta`：导入它会导入 `tests/conftest.py`，conftest 在导入时创建 `/tmp/llm-framework-test-hf-home-*` 目录。
+
+#### 遗留问题
+
+- (e) 没有运行：本机 AppArmor 不允许无特权的用户命名空间。在任务 24.1 增加 docker `--network none` 的方法之前，7.2 的前提"无法访问 `127.0.0.1` 以外的网络地址"没有在断网环境中验证。
+- 集成测试没有运行（任务 25）。`test_default_model_requirements` 的子进程程序只对替身运行过；`_check_service` 中的 `_example_env` 和 `trust_env=False` 只由 `test_readme_examples_bypass_proxy` 用 Fake_Backend 检查过（任务 23.4）。
+- 任务 23.3 的测试只在测试进程中模拟内核没有 IPv6。真实的 Framework 进程中的行为由任务 24.2 在容器中验证。
+- design.md「测试环境前提」写"`test_integration_env.py` 原样运行 README 的 curl 示例"，实际的测试会替换示例中的地址（任务 23.5 决定 8）。本任务没有修改 design.md。
+- README 的 6.1、6.2、6.4 的说明、6.6、6.7、6.9、6.10 仍按 design.md 由人工评审（任务 23.5 的逐条对照）。
+- `tests/support/project_copy.py` 的 `project_env()` 仍删除名称以 `_proxy` 结尾的变量。对 8 个代理变量，这与 conftest 重复，但结果正确，没有修改（任务 23.4）。
+- 本文件中描述旧规则的记录没有修改，它们是历史记录：检查点 7"设计决定"中关于 Property 11 与 3.12 的一条和任务 21"需要用户决定的问题"第 1 条（旧的显存比例参数规则，任务 23.1）；检查点 19"设计决定"第 2 条（旧的 `test_meta.py` 正则表达式，任务 23.2）。现在的规则以任务 23.1、23.2 两节为准。
+- 任务 23.6 没有再次逐个阅读全部 131 个 docstring（见上面的报告更新）。
+
+#### 提交前的检查
+
+写完本节之后、暂存文件之前，`git status --short` 的输出如下。只有任务 23 的文件、tasks.md 和 `tasks.meta.json`，没有其他改动。tasks.md 和 `tasks.meta.json` 的内容由协调者更新，本任务只提交它们的当前内容。
+
+```
+ M .kiro/specs/llm-execution-framework/tasks.md
+ M .kiro/specs/llm-execution-framework/tasks.meta.json
+ M README.md
+ M docs/plan/progress.md
+ M docs/test/unit-test-report.md
+ M llm_framework/backends/vllm_adapter.py
+ M llm_framework/service.py
+ M llm_framework/supervisor.py
+ M tests/conftest.py
+ M tests/support/check_suite.py
+ M tests/support/fake_backend_server.py
+ M tests/test_backend_args.py
+ M tests/test_framework_e2e.py
+ M tests/test_integration.py
+ M tests/test_meta.py
+ M tests/test_service.py
+ M tests/test_static_files.py
+?? tests/test_backend_env.py
+?? tests/test_integration_env.py
+```
+
+逐个写出这 19 个文件名运行 `git add`，然后用 `git commit -F <信息文件>` 创建新的提交。没有使用 `--amend`，没有跳过 hooks。本节与这些文件在同一个提交中，所以本节不记录这个提交的哈希和提交后的检查。

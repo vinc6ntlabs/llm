@@ -11,6 +11,18 @@ from llm_framework.backends.base import LaunchSpec
 
 _GMU = "--gpu-memory-utilization"
 _GMU_DEFAULT = "0.7"
+# vLLM 0.32.0 为显存比例选项登记的两个名称。
+_MEMORY_UTILIZATION_NAMES = (_GMU, "--device-memory-utilization")
+
+
+def _is_memory_utilization_arg(arg: str) -> bool:
+    """3.12：arg 是不是显存比例参数。
+
+    规则与 vLLM 0.32.0 识别选项的方式相同：以 `--` 开头，第一个 `=` 之前的部分把每个 `_`
+    换成 `-` 后等于两个名称之一（区分大小写）。缩写和 `--config` 不是（假设 12）。
+    """
+    return (arg.startswith("--")
+            and arg.split("=", 1)[0].replace("_", "-") in _MEMORY_UTILIZATION_NAMES)
 
 
 class VllmAdapter:
@@ -20,9 +32,8 @@ class VllmAdapter:
     def launch_spec(self, model_dir: Path, model_id: str, port: int,
                     backend_args: Sequence[str]) -> LaunchSpec:
         backend_args = list(backend_args)
-        # 3.12、3.13：只按连字符写法判断用户是否指定了显存比例。
-        has_gmu = any(arg == _GMU or arg.startswith(_GMU + "=")
-                      for arg in backend_args)
+        # 3.12、3.13：用户写了显存比例参数时，不加默认参数。
+        has_gmu = any(_is_memory_utilization_arg(arg) for arg in backend_args)
         gmu_default = [] if has_gmu else [_GMU, _GMU_DEFAULT]
         executable = Path(sys.executable).parent / "vllm"
         # backend_args 在模型路径之后：--served-model-name 接受多个值，放在前面会吞掉模型路径。
