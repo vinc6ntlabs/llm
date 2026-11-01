@@ -907,3 +907,93 @@ FAILED tests/test_service.py::test_bind_fails_when_kernel_has_no_ipv6[::] - OSEr
 ```
 
 逐个写出这 19 个文件名运行 `git add`，然后用 `git commit -F <信息文件>` 创建新的提交。没有使用 `--amend`，没有跳过 hooks。本节与这些文件在同一个提交中，所以本节不记录这个提交的哈希和提交后的检查。
+
+## 任务 24：验证未核实的内容
+
+### 任务 24.1：第 6 项，`check_suite.py` 的断网条件 (e)
+
+状态：**完成。** 第一次执行在用户决定之前停下：下面从"改动（没有提交）"到"遗留问题"是第一次执行的记录。用户决定去掉公用 docker 设置中的 `--init`，第二次执行按这个决定完成本任务，见"用户的决定"和"第二次执行"。
+
+第一次执行的状态：**没有完成，等待用户决定。** design.md 的公用 docker 设置在本机不能启动容器：`--init` 与 `-v /usr:/usr:ro` 不能同时使用。按 tasks.md 的公共要求，本任务没有改用 design.md 以外的方法，没有运行完整的 `check_suite.py`，没有提交。方法、命令、错误信息和诊断运行见 `docs/test/verification-report.md` 第 6 项。
+
+#### 改动（没有提交）
+
+- `docs/test/verification-report.md`（新文件）：目的、本机环境、`ubuntu:24.04` 镜像，第 1 至 7 项各一节和"结论"一节。第 6 项写入本任务的结果，其他各节由之后的任务填写。
+- `tests/support/check_suite.py`：按 design.md 第 6 项修改。`_unshare_wrapper()` 改为 `_isolation_wrapper(work, copy, env)`（先试 `unshare -rn true`，再试 docker，都不能用时返回两种方法各自的原因）；增加 `_docker_run()`（公用 docker 设置加第 6 项的网络设置）和 `_docker()`；`run_pytest()` 增加参数 `container`：超时时运行 `docker kill <容器名>`，`docker run` 返回后用 `docker ps -aq --filter name=<容器名>` 检查容器已不存在（7.12）；`Run` 增加 `leftover_containers`；报告中 (e) 的说明写明方法，使用 docker 时"遗留进程"一列另写容器的检查结果；开头 docstring 的条件列表和检查说明写明两种方法和容器检查。
+- 运行 `docker pull ubuntu:24.04`（退出码 0）。镜像 ID `sha256:fe81560990fae86dc4743202b2cb4d3df98d0bcf949173cecef15ce1127ef852`，DISK USAGE 119MB，CONTENT SIZE 31.7MB。镜像保留。
+
+#### 验证
+
+- `unshare -rn true`：退出码 1（`unshare: write failed /proc/self/uid_map: Operation not permitted`）。
+- 修改脚本之前，手动运行一次 design.md 的探测命令：退出码 127，docker 输出 `exec: "/sbin/docker-init": stat /sbin/docker-init: no such file or directory`。
+- 诊断运行（只运行探测命令）：去掉 `--init` 时探测通过（stdout 为 `lo`、`0`）；保留 `--init`、去掉 `-v /usr:/usr:ro` 时探测也通过。镜像中 `/sbin` 是指向 `usr/sbin` 的符号链接；本机的 init 程序是 `/usr/libexec/docker/docker-init`，宿主机的 `/usr/sbin` 中没有 `docker-init`。所以只读挂载的宿主机 `/usr` 遮住了 docker 挂载的 `/sbin/docker-init`。
+- 修改之后的自检：调用 `_isolation_wrapper()`，没有选择任何方法，说明中有两种方法各自的原因（全文见报告）。所以修改后的脚本对 (e) 报告"没有在断网环境中验证"。
+- `.venv-test/bin/python -m py_compile tests/support/check_suite.py` 成功；`git diff --check` 没有输出。
+- **没有验证**：没有运行完整的 `check_suite.py`，所以修改后的脚本在 (a) 至 (d)、(f)、(g) 下的结果，以及 docker 方法中 pytest 的运行（`-w`、`-e` 变量名、junit 文件、容器检查、`docker kill`）都没有在本机运行过。
+- 运行前后的检查（进程、8000 端口、显存、`.env`、`.env.example`、`llmfw-verify-` 容器）和删除的临时目录见报告第 6 项。运行后有一个不是本任务启动的 GPU 进程（见下面"需要用户决定的问题"第 2 条）。
+
+#### 设计没有写明的实现决定
+
+1. `_isolation_wrapper()` 需要工作目录、(e) 的副本和环境变量（docker 命令的挂载、`-w` 和 `-e` 需要它们），所以 (e) 的副本在选择方法之前创建。两种方法都不能用时，这个副本不被使用，随工作目录删除。
+2. 探测之前创建 `<工作目录>/home`，`HOME` 指向它。
+3. 探测容器和 pytest 容器使用同一个名称 `llmfw-verify-check-suite-<PID>`。`--rm` 的 `docker run` 在删除容器之后才返回，所以两次运行的名称不冲突。
+4. `docker ps` 失败时脚本以异常结束（`check=True`，与 `copy_workspace` 相同），不把失败当作"没有容器"。`docker image inspect` 不检查退出码：退出码不为 0 是"镜像不存在"的正常结果，脚本把 stderr 写进原因。
+5. 方法写在 (e) 的说明（`Run.description`）中，不写在 `note` 中：超时时 `run_pytest()` 会改写 `note`。
+6. 探测失败时，stderr 中的换行换成空格，使报告中 (e) 的一行不换行。
+
+#### 需要用户决定的问题
+
+1. 公用 docker 设置中的 `--init`。可选的处理方式（详细的影响见报告第 6 项）：
+   - 去掉 `--init`（建议）。诊断运行确认探测可以通过。预期不改变 (e) 的结果和 7.12 的检查，运行之前没有验证。
+   - 保留 `--init`，改为分别挂载 `/usr` 下除 `sbin` 以外的目录。没有试过。
+   - 不修改。本机的 (e) 仍报告"没有在断网环境中验证"。
+
+   这个问题也影响任务 24.2（第 3 项）和任务 24.3（第 2 项的备用方法）：它们使用同一个公用设置。design.md 由任务 24.8 统一更新。
+2. GPU 被另一个用户的进程占用。本任务结束时（23:12），nvidia-smi 报告已用 7056 MiB、空闲 8781 MiB（约 54%），计算进程 PID 3945521（`.venv/bin/python`，6868 MiB）属于另一个用户，23:06:14 启动，父进程是 `timeout 21600 .venv/bin/python -u scripts/ecare_translate_train.py --batch 24`（最长 6 小时）。本任务不使用 GPU，没有结束它。任务 24.4 至 24.7 要求空闲显存约 70% 以上，这个进程运行期间不满足。
+
+#### 遗留问题
+
+- `docs/test/unit-test-report.md` 没有更新：本任务没有新的条件检查结果。
+- tasks.md 和 `tasks.meta.json` 只有协调者的状态更新，本任务没有修改它们。
+
+#### 用户的决定
+
+2026-11-01，用户选择"去掉 `--init`"（上面"需要用户决定的问题"第 1 条的第一种方式）。按这个决定：
+
+- `tests/support/check_suite.py` 的 `_docker_run()` 去掉 `--init`，docstring 写明原因。
+- design.md「未核实的内容」公用 docker 设置的命令去掉 `--init`，同一处加一句：用户在 2026-11-01 决定去掉它；`--init` 使 docker 把 init 程序挂载到容器的 `/sbin/docker-init`，`ubuntu:24.04` 中 `/sbin` 指向 `usr/sbin`，被只读挂载的宿主机 `/usr` 遮住，容器不能启动；所以命令本身（第 6 项中是 pytest）是容器中的第一个进程。这是本任务唯一修改 design.md 的地方。任务 24.2、24.3 按修改后的设置运行。
+
+#### 第二次执行
+
+改动：
+
+- `tests/support/check_suite.py`：`_docker_run()` 的命令去掉 `"--init"`，docstring 增加一段原因。第一次执行的其他改动不变。
+- `.kiro/specs/llm-execution-framework/design.md`：「未核实的内容」的公用 docker 设置（见"用户的决定"）。其他内容不变。
+- `docs/test/verification-report.md` 第 6 项：状态改为完成；增加"用户的决定"和"第二次执行的结果"；"运行前后的检查"和"临时文件"增加第二次执行的记录；第一次执行的记录保留。
+- `docs/test/unit-test-report.md`：条件检查的表、其他检查和结论换成本次的结果；增加 (e) 的方法和 docker 命令。
+
+验证：
+
+- 自检（23:24:44）：以一个 `mktemp -d` 目录调用 `_isolation_wrapper()`，选择 docker 方法（容器名 `llmfw-verify-check-suite-3954828`，说明为"镜像 ubuntu:24.04，容器 llmfw-verify-check-suite-3954828；探测容器只输出 lo 和 0"）。包装命令中没有 `--init`，50 个 `-e` 参数都只有变量名。用同一个 `_docker_run()` 单独运行探测命令：退出码 0，stdout 为 `lo`、`0`，stderr 为空。
+- 完整运行 `.venv-test/bin/python tests/support/check_suite.py`（后台运行，日志在 `/tmp` 的 `mktemp -d` 目录中）：23:26:17 至 23:31:26，墙钟 309.17 秒，退出码 0，输出"全部检查通过。"。
+
+  | 条件 | 退出码 | 通过/失败/错误/跳过 | 耗时（秒） | 结果与 (a) 相同 | 受保护文件不变 | 遗留进程 |
+  |---|---|---|---|---|---|---|
+  | (a) | 0 | 189/0/0/0 | 44.29 | — | 是 | 无 |
+  | (b) | 0 | 189/0/0/0 | 44.04 | 是 | 是 | 无 |
+  | (c) | 0 | 189/0/0/0 | 43.99 | 是 | 是 | 无 |
+  | (d) | 0 | 189/0/0/0 | 43.90 | 是 | 是 | 无 |
+  | (e) docker `--network none` | 0 | 189/0/0/0 | 43.39 | 是 | 是 | 无；容器：无 |
+  | (f) | 1 | 189/1/0/0 | 44.15 | 不比较 | 是 | 无 |
+  | (g) | 0 | 189/0/0/0 | 44.13 | 是 | 是 | 无 |
+
+  (e) 的容器名是 `llmfw-verify-check-suite-3955772`（3955772 是 `check_suite.py` 的 PID）。(e) 运行时 `docker ps` 显示这个容器，(e) 结束后没有。`.venv-test` 中没有 `vllm` 和 `transformers`；项目根目录的 `.env`、`.env.example` 不变。
+- 判定（任务 24.1）：(e) 与 (a) 至 (d) 相同（退出码 0、0 个跳过、43.39 秒少于 60 秒（包括启动容器的时间）、每个测试的结果与 (a) 相同）；`docker run` 返回后容器不存在；其他条件仍然通过。结果符合预期，不需要修改 `check_suite.py`、产品代码或测试。
+- `.venv-test/bin/python -m py_compile tests/support/check_suite.py` 成功；`git diff --check` 没有输出。
+- **没有验证**：`docker run` 超过 600 秒时运行 `docker kill <容器名>` 的分支（没有超时）；`docker ps` 本身失败的分支；`unshare -rn` 方法（本机仍不能用）。
+- 运行前（23:23:39）和运行后（23:31:43）的检查：没有 `start.sh`、`llm_framework`、vLLM（包括 `EngineCore`）、`transformers serve`、`check_suite.py` 或 pytest 进程；8000 端口空闲；`.env`、`.env.example` 的 SHA-256 不变；没有名称以 `llmfw-verify-` 开头的容器；`ubuntu:24.04` 镜像保留。两次 nvidia-smi 都报告已用显存 7182 MiB、空闲 8655 MiB，计算进程是另一个用户的 PID 3945521（6994 MiB）。本任务不使用 GPU，没有结束这个进程。
+- 临时文件：`/tmp/llmfw-verify-241-self2.vHJW0B`（自检，只有空目录 `copy-e`、`home`）和 `/tmp/llmfw-verify-241-run.ztMj9u`（完整运行的日志和状态文件）。两个目录都已删除，`ls` 确认不存在。`check_suite.py` 的工作目录由脚本自己删除。4 个容器都用 `--rm` 运行，结束后不存在。
+
+需要用户决定的问题（第一次执行的第 2 条，仍然存在）：GPU 被另一个用户的进程（PID 3945521）占用。本次运行后空闲显存 8655 MiB，约占总显存 16303 MiB 的 53%。任务 24.4 至 24.7 要求约 70% 以上。
+
+提交：逐个写出 7 个文件名运行 `git add`（`tests/support/check_suite.py`、design.md、`docs/test/verification-report.md`、`docs/test/unit-test-report.md`、本文件、tasks.md、`tasks.meta.json`），然后创建新的提交。tasks.md 和 `tasks.meta.json` 是协调者更新的当前内容，本任务没有修改它们。没有使用 `--amend`，没有跳过 hooks。本节与这些文件在同一个提交中，所以本节不记录这个提交的哈希和提交后的检查。

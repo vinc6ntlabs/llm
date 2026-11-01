@@ -176,7 +176,7 @@ Framework 是一个 Python 薄层。它从 `.env` 读取配置，用 `huggingfac
 - 每项开始前和结束后检查：没有 `start.sh`、`llm_framework`、vLLM 或 `transformers serve` 进程；8000 端口空闲；记录 nvidia-smi 的显存；`.env`、`.env.example` 不变。
 - 临时文件放在 `mktemp -d` 创建的目录中，每项结束后删除。报告写明删除了什么。
 - 本机条件：可以用 docker、strace（6.8 版）、gcc；没有免密码的 sudo；`kernel.apparmor_restrict_unprivileged_userns = 1`，所以 `unshare -rn` 不能用；`kernel.yama.ptrace_scope` 为 1，strace 只能跟踪自己启动的进程。设计时另外确认：`bwrap --unshare-net` 也不能用（输出 `bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted`）；本机没有 `ubuntu:24.04` 镜像。
-- 公用 docker 设置（第 3、6 项，第 2 项的备用方法）：先运行 `docker pull ubuntu:24.04`（与本机系统相同）。`docker run --rm --init --name llmfw-verify-<项目>-<PID> --user $(id -u):$(id -g) -v /usr:/usr:ro -v <仓库>:<仓库>:ro -v <临时目录>:<临时目录> -e HOME=<临时目录>/home ubuntu:24.04 ...`。宿主机的 `/usr` 提供 Python 3.12、bash、git 和 curl，`.venv-test/bin/python` 指向的 `/usr/bin/python3.12` 也在其中；仓库和临时目录用与宿主机相同的路径挂载。用非 root 用户运行，所以目录权限的检查（2.12、8.7 的测试）与宿主机相同。
+- 公用 docker 设置（第 3、6 项，第 2 项的备用方法）：先运行 `docker pull ubuntu:24.04`（与本机系统相同）。`docker run --rm --name llmfw-verify-<项目>-<PID> --user $(id -u):$(id -g) -v /usr:/usr:ro -v <仓库>:<仓库>:ro -v <临时目录>:<临时目录> -e HOME=<临时目录>/home ubuntu:24.04 ...`。用户在 2026-11-01 决定去掉 `--init`（任务 24.1）：`--init` 使 docker 把 init 程序挂载到容器的 `/sbin/docker-init`，`ubuntu:24.04` 中 `/sbin` 指向 `usr/sbin`，被只读挂载的宿主机 `/usr` 遮住，容器不能启动；所以命令本身（第 6 项中是 pytest）是容器中的第一个进程。宿主机的 `/usr` 提供 Python 3.12、bash、git 和 curl，`.venv-test/bin/python` 指向的 `/usr/bin/python3.12` 也在其中；仓库和临时目录用与宿主机相同的路径挂载。用非 root 用户运行，所以目录权限的检查（2.12、8.7 的测试）与宿主机相同。
 
 #### 1. Backend 运行期间访问的网络地址（3.4、3.14）
 

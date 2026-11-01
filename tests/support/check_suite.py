@@ -10,13 +10,17 @@
 - (b) `.env` 含任意内容（无效行、错误的值、不是 UTF-8 的字节）；
 - (c) 进程环境变量为 8 个 Config_Item 设置任意值，`HF_HOME` 指向放有哨兵文件的目录；
 - (d) 本脚本占用 `127.0.0.1:8000`；
-- (e) 用 `unshare -rn` 在只有回环接口的网络命名空间中运行（系统不允许时报告"没有在断网环境中验证"）；
+- (e) 在只有回环接口的网络环境中运行。先试 `unshare -rn`（网络命名空间）；系统不允许时试 docker
+  `--network none`（design.md「未核实的内容」的公用 docker 设置和第 6 项，镜像 `ubuntu:24.04`）；
+  两种方法都不能用时报告"没有在断网环境中验证"和原因。报告中 (e) 的说明写明使用了哪种方法；
 - (f) 副本中多一个临时测试，它启动一个长时间运行的子进程后失败；
 - (g) 7.10 列出的 8 个代理变量都指向一个已关闭的本机端口（本脚本绑定这个端口，但不调用 `listen()`）。
 
-检查：(a) 至 (e) 和 (g) 退出码为 0、跳过数为 0（7.2），每次少于 60 秒（7.3），每个测试的结果相同（7.10）；
-`.env`、`.env.example` 和哨兵文件不变（7.11）；每次 pytest 退出后（包括 (f)）本脚本没有存活的
-后代进程（7.12）；`.venv-test` 中找不到 `vllm` 和 `transformers`（7.2）。
+检查：(a) 至 (e) 和 (g) 退出码为 0、跳过数为 0（7.2），每次少于 60 秒（7.3；(e) 包括启动容器的时间），
+每个测试的结果相同（7.10）；`.env`、`.env.example` 和哨兵文件不变（7.11）；每次 pytest 退出后
+（包括 (f)）本脚本没有存活的后代进程（7.12）；(e) 使用 docker 时，容器中的进程不是本脚本的后代，
+所以另外检查 `docker run` 返回后 `docker ps -aq --filter name=<容器名>` 为空（7.12）；
+`.venv-test` 中找不到 `vllm` 和 `transformers`（7.2）。
 全部检查通过时以 0 退出，否则以 1 退出。
 """
 
@@ -46,6 +50,10 @@ TIME_LIMIT_S = 60.0
 # 只用于防止脚本在测试卡住时永远等待；超过 TIME_LIMIT_S 已经算失败。
 RUN_TIMEOUT_S = 600.0
 NOT_ISOLATED = "没有在断网环境中验证"
+# (e) 的 docker 方法（design.md「未核实的内容」的公用 docker 设置和第 6 项）。探测命令的输出应只有
+# lo 和 0：容器中只有回环接口，并且 lo 上的 IPv6 是打开的（单元测试需要 ::1）。
+DOCKER_IMAGE = "ubuntu:24.04"
+DOCKER_PROBE = "ls /sys/class/net; cat /proc/sys/net/ipv6/conf/lo/disable_ipv6"
 # tests/conftest.py 的会话结束钩子发现遗留进程时输出的文字。
 LEFTOVER_REPORTED = "测试会话结束时仍有后代进程在运行"
 
@@ -99,6 +107,8 @@ class Run:
     seconds: float = 0.0
     outcomes: dict[str, str] = field(default_factory=dict)
     leftover: set[int] = field(default_factory=set)
+    # 只有使用 docker 时才检查：docker run 返回后仍存在的容器 ID。None 表示没有使用 docker。
+    leftover_containers: list[str] | None = None
     files_unchanged: bool = True
     note: str = ""
     log: str = ""
@@ -163,8 +173,14 @@ def _finish_leftovers() -> set[int]:
     return leftover
 
 
+def _docker(*args: str, check: bool = False) -> subprocess.CompletedProcess:
+    return subprocess.run(["docker", *args], capture_output=True, text=True, check=check,
+                          stdin=subprocess.DEVNULL, timeout=60)
+
+
 def run_pytest(run: Run, copy: Path, work: Path, env: dict[str, str],
-               wrapper: tuple[str, ...] = ()) -> None:
+               wrapper: tuple[str, ...] = (), container: str | None = None) -> None:
+    """container 是 wrapper 中 `docker run` 的容器名（不使用 docker 时为 None）。"""
     protected = [copy / ".env", copy / ".env.example"]
     hf_home = Path(env["HF_HOME"]) if env.get("HF_HOME") else None
     watched = protected + ([hf_home] if hf_home else [])
@@ -180,26 +196,83 @@ def run_pytest(run: Run, copy: Path, work: Path, env: dict[str, str],
                                            timeout=RUN_TIMEOUT_S).returncode
         except subprocess.TimeoutExpired:
             run.note = f"超过 {RUN_TIMEOUT_S:g} 秒仍没有结束，已结束进程"
+            if container:
+                # 结束 docker 命令不会结束容器。
+                _docker("kill", container)
     run.seconds = time.monotonic() - started
     run.leftover = _finish_leftovers()
+    if container:
+        # 容器中的进程不是本脚本的后代（7.12）。--rm 的 docker run 在删除容器之后才返回。
+        run.leftover_containers = _docker("ps", "-aq", "--filter", f"name={container}",
+                                          check=True).stdout.split()
     run.files_unchanged = before == [_tree_state(path) for path in watched]
     run.outcomes = _read_junit(junit) if junit.exists() else {}
     run.log = log.read_text(encoding="utf-8", errors="replace")
 
 
-def _unshare_wrapper() -> tuple[tuple[str, ...] | None, str]:
-    """返回 (包装命令, 说明)。系统不允许无特权的用户命名空间时返回 (None, 原因)。"""
+def _docker_run(name: str, work: Path) -> list[str]:
+    """design.md「未核实的内容」的公用 docker 设置，加上第 6 项的网络设置。
+
+    宿主机的 /usr 提供 Python 3.12（.venv-test 的 python 指向它）、git 和 sh；仓库只读挂载，
+    本脚本的工作目录（副本、junit 文件）可写挂载，两者的路径与宿主机相同。非 root 用户运行，
+    所以目录权限的检查（2.12、8.7 的测试）与宿主机相同。
+
+    不使用 --init（用户在 2026-11-01 决定）：--init 使 docker 把 init 程序挂载到容器的
+    /sbin/docker-init，ubuntu:24.04 中 /sbin 指向 usr/sbin，被只读挂载的宿主机 /usr 遮住，
+    容器不能启动。所以命令本身（pytest）是容器中的第一个进程。
+    """
+    return ["docker", "run", "--rm", "--name", name,
+            "--user", f"{os.getuid()}:{os.getgid()}",
+            "-v", "/usr:/usr:ro", "-v", f"{ROOT}:{ROOT}:ro", "-v", f"{work}:{work}",
+            "-e", f"HOME={work / 'home'}",
+            "--network", "none", "--sysctl", "net.ipv6.conf.all.disable_ipv6=0",
+            "--sysctl", "net.ipv6.conf.lo.disable_ipv6=0"]
+
+
+def _isolation_wrapper(work: Path, copy: Path, env: dict[str, str]
+                       ) -> tuple[tuple[str, ...] | None, str | None, str]:
+    """条件 (e) 的包装命令。返回 (包装命令, docker 容器名, 说明)。
+
+    先试 `unshare -rn true`；失败时试 docker（design.md「未核实的内容」第 6 项）。两种方法都
+    不能用时返回 (None, None, 两种方法各自的原因)。
+    """
     try:
         probe = subprocess.run(["unshare", "-rn", "true"], capture_output=True, text=True,
                                stdin=subprocess.DEVNULL, timeout=30)
+        unshare_problem = (None if probe.returncode == 0 else
+                           f"`unshare -rn true` 的退出码为 {probe.returncode}：{probe.stderr.strip()}")
     except FileNotFoundError:
-        return None, "找不到 unshare 命令"
-    if probe.returncode != 0:
-        return None, f"`unshare -rn true` 的退出码为 {probe.returncode}：{probe.stderr.strip()}"
-    # 新的网络命名空间中 lo 默认是关闭的，先打开它。-r 使进程在命名空间中是 root，
-    # setpriv 去掉全部 capability，使只读目录等权限检查与普通用户相同（2.12、8.7 的测试）。
-    script = 'ip link set lo up && exec setpriv --inh-caps=-all --bounding-set=-all -- "$@"'
-    return ("unshare", "-rn", "sh", "-c", script, "sh"), "在只有回环接口的网络命名空间中运行"
+        unshare_problem = "找不到 unshare 命令"
+    if unshare_problem is None:
+        # 新的网络命名空间中 lo 默认是关闭的，先打开它。-r 使进程在命名空间中是 root，
+        # setpriv 去掉全部 capability，使只读目录等权限检查与普通用户相同（2.12、8.7 的测试）。
+        script = 'ip link set lo up && exec setpriv --inh-caps=-all --bounding-set=-all -- "$@"'
+        return ("unshare", "-rn", "sh", "-c", script, "sh"), None, "在只有回环接口的网络命名空间中运行"
+
+    name = f"llmfw-verify-check-suite-{os.getpid()}"
+    try:
+        image = _docker("image", "inspect", DOCKER_IMAGE)
+    except FileNotFoundError:
+        return None, None, f"{unshare_problem}；找不到 docker 命令"
+    if image.returncode != 0:
+        return None, None, (f"{unshare_problem}；`docker image inspect {DOCKER_IMAGE}` 的退出码为 "
+                            f"{image.returncode}：{image.stderr.strip()}")
+    (work / "home").mkdir(exist_ok=True)
+    try:
+        probe = subprocess.run([*_docker_run(name, work), DOCKER_IMAGE, "sh", "-c", DOCKER_PROBE],
+                               capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
+    except subprocess.TimeoutExpired:
+        _docker("kill", name)
+        return None, None, f"{unshare_problem}；探测容器超过 60 秒没有结束"
+    output = probe.stdout.splitlines()
+    if probe.returncode != 0 or output != ["lo", "0"]:
+        return None, None, (f"{unshare_problem}；探测容器的退出码为 {probe.returncode}，stdout 为 "
+                            f"{output}（应只有 lo 和 0），stderr 为 {' '.join(probe.stderr.split())}")
+    # 与 (a) 相同的每个环境变量只写名称：docker 从自己的环境变量中取得值，值不出现在命令行上。
+    # HOME 除外，它由公用设置指定。
+    names = [item for key in sorted(env) if key != "HOME" for item in ("-e", key)]
+    return ((*_docker_run(name, work), "-w", str(copy), *names, DOCKER_IMAGE), name,
+            f"镜像 {DOCKER_IMAGE}，容器 {name}；探测容器只输出 lo 和 0")
 
 
 def _backend_packages_absent() -> tuple[bool, str]:
@@ -260,13 +333,16 @@ def main() -> int:
         runs.append(run)
 
         # (e)
-        wrapper, reason = _unshare_wrapper()
-        run = Run("e", "unshare -rn：只有回环接口的网络命名空间")
+        copy = fresh_copy("e")
+        env = _base_env()
+        wrapper, container, note = _isolation_wrapper(work, copy, env)
+        run = Run("e", "只有回环接口的网络环境")
         if wrapper is None:
-            run.note = f"{NOT_ISOLATED}（{reason}）"
+            run.note = f"{NOT_ISOLATED}（{note}）"
         else:
-            run.note = reason
-            run_pytest(run, fresh_copy("e"), work, _base_env(), wrapper)
+            run.description += "（docker --network none）" if container else "（unshare -rn）"
+            run.note = note
+            run_pytest(run, copy, work, env, wrapper, container)
         runs.append(run)
 
         # (f)
@@ -309,9 +385,11 @@ def report(runs: list[Run], root_unchanged: bool) -> int:
         counts = (f"{run.count('passed')}/{run.count('failure')}/"
                   f"{run.count('error')}/{run.count('skipped')}")
         compared = "不比较" if run.name == "f" else ("是" if same else "否")
+        leftover = f"{sorted(run.leftover) or '无'}"
+        if run.leftover_containers is not None:
+            leftover += f"；容器：{run.leftover_containers or '无'}"
         print(f"({run.name}) {run.description} | {run.exit_code} | {counts} | {run.seconds:.2f} | "
-              f"{compared} | {'是' if run.files_unchanged else '否'} | "
-              f"{sorted(run.leftover) or '无'} | {run.note}")
+              f"{compared} | {'是' if run.files_unchanged else '否'} | {leftover} | {run.note}")
         problems = []
         if run.name == "f":
             if run.exit_code in (0, None):
@@ -337,6 +415,8 @@ def report(runs: list[Run], root_unchanged: bool) -> int:
             problems.append(".env、.env.example 或哨兵文件被改变（7.11）")
         if run.leftover:
             problems.append(f"pytest 退出后仍有后代进程：{sorted(run.leftover)}（7.12）")
+        if run.leftover_containers:
+            problems.append(f"docker run 返回后容器仍存在：{run.leftover_containers}（7.12）")
         if problems:
             failures.append(f"({run.name}) " + "；".join(problems))
             print("  pytest 输出的最后 40 行：")

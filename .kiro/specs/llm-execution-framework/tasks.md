@@ -554,7 +554,7 @@
     - _Requirements: 3.12, 3.13, 3.14, 6.9, 6.12, 6.13, 6.14, 7.10, 7.14（提交这些需求和对应设计的更新）_
     - 设计：Overview（本次同步的说明）；附录「与实现同步的差异」
 
-- [ ] 23. 代码修改（按更新后的 design.md，严格按顺序执行）
+- [x] 23. 代码修改（按更新后的 design.md，严格按顺序执行）
   - [x] 23.1 识别显存比例参数（3.12、3.13）
     - `llm_framework/backends/vllm_adapter.py`：增加私有函数 `_is_memory_utilization_arg(arg)`：`arg.startswith("--")`，并且 `arg.split("=", 1)[0].replace("_", "-")` 等于 `--gpu-memory-utilization` 或 `--device-memory-utilization`（区分大小写）。`has_gmu` 改为"`backend_args` 中有元素使这个函数为真"。默认参数仍是 `--gpu-memory-utilization`、`0.7`，位置不变。
     - `tests/test_backend_args.py` 的判断函数 `_is_gmu` 按 design.md 独立写成 `arg.startswith("--") and arg.split("=", 1)[0].replace("_", "-") in GMU_NAMES`，不导入产品代码中的私有函数。Property 11 的测试也使用它，所以按更新后的 Property 11 检查 L 段的位置；把它 docstring 中"Property 11 写于 3.12 之前"的说明改为引用更新后的 Property 11。
@@ -611,7 +611,7 @@
     - _Requirements: 4.9, 6.2, 6.5, 6.8, 6.9, 6.12, 6.13, 6.14_
     - 设计：Components and Interfaces 第 10 节「README 大纲」；Components and Interfaces 第 7 节（停止信息）；Testing Strategy「README 6.12、6.13 的测试」「3.14、6.14 的测试」「覆盖矩阵」
 
-  - [-] 23.6 检查点：运行测试、更新报告、提交
+  - [x] 23.6 检查点：运行测试、更新报告、提交
     - 运行 `.venv-test/bin/pytest`：全部通过、0 个跳过、60 秒以内（7.2、7.3）。记录测试数量和耗时。
     - 在后台运行 `.venv-test/bin/python tests/support/check_suite.py`，记录 (a) 至 (g) 每个条件的结果。(e) 如果仍不能运行，按现状记录原因，由任务 24.1 处理。其他条件不通过时修复并重新运行。
     - 确认 `/tmp` 中没有 `llm-framework-test-hf-home-*` 目录（每个 pytest 会话结束时删除自己的目录，任务 22.2 已删除遗留的目录）。
@@ -632,7 +632,7 @@
     - 24.7（第 5 项）最后：它克隆仓库，需要之前的改动都已提交；它的下载量、磁盘占用和用时都最大。
     - 24.8：汇总全部结果。
 
-  - [~] 24.1 第 6 项：`check_suite.py` 的断网条件 (e)
+  - [-] 24.1 第 6 项：`check_suite.py` 的断网条件 (e)
     - 创建 `docs/test/verification-report.md`：写明目的、本机环境（GPU、驱动版本、内核版本、docker 版本、vLLM 0.32.0），以及第 1 至 7 项各一节（之后的任务填写）。
     - 运行 `docker pull ubuntu:24.04`（design.md 的公用 docker 设置）。镜像保留，供 `check_suite.py` 的 (e) 和之后的任务使用；报告记录镜像 ID 和大小。
     - 按 design.md 第 6 项修改 `tests/support/check_suite.py`：
@@ -646,7 +646,7 @@
     - _Requirements: 7.2, 7.3, 7.10, 7.11, 7.12_
     - 设计：未核实的内容（公用规则、公用 docker 设置、第 6 项）；Testing Strategy「条件检查脚本」
 
-  - [~] 24.2 第 3 项：`::` 双栈的 A 至 D 四种情况
+  - [ ] 24.2 第 3 项：`::` 双栈的 A 至 D 四种情况
     - 前提：任务 23.3 的修复已提交（任务 23.6）；`ubuntu:24.04` 镜像存在（任务 24.1）。不使用 GPU。
     - 创建空文件 `tests/manual/__init__.py`（design.md：使第 4 项的 pytest 插件可以用模块名加载）和 `tests/manual/verify_dual_stack.py`。脚本在宿主机上于临时目录中准备 A、C 的 seccomp 配置和 B 的 LD_PRELOAD 库（用 gcc 编译），然后启动容器；在容器内用 `--inner <情况>` 运行自己，按 design.md 运行真实的 Framework 进程（`tests/support/run_framework.py`，Fake_Backend），输出退出码、输出、是否 Ready，以及经 `127.0.0.1:<PORT>` 和 `[::1]:<PORT>` 的连接结果。
     - 运行 design.md 表中的每种情况和每个 `HOST`：A 用 `::`；B 用 `::`；C 用 `::` 和 `::1`；D 用 `::1` 和 `::`。把实际结果与预期逐项对照写进报告第 3 项，并写明 design.md 列出的 3 种本机不能验证的情况。
@@ -655,7 +655,7 @@
     - _Requirements: 4.7, 4.15_
     - 设计：未核实的内容第 3 项；Components and Interfaces 第 6 节（4.7 的检测）
 
-  - [~] 24.3 第 2 项：`hf_xet` 传输层出错时的异常类型和分类
+  - [ ] 24.3 第 2 项：`hf_xet` 传输层出错时的异常类型和分类
     - 创建 `tests/manual/verify_xet_errors.py` 和故障代理 `tests/manual/fault_proxy.py`，按 design.md 第 2 项的 4 个步骤运行。用 `.venv/bin/python`（hf_xet 1.8.0），`HF_HOME` 是空的临时目录。不使用 GPU。
     - 第 1 步：确认默认模型的 `model.safetensors` 使用 Xet；不使用时换一个用 Xet 存储的公开仓库，并在报告中写明。
     - 第 3 步：`reset`、`stall` 两种模式各运行两次（没有 Complete_Copy；有另一个版本的 Complete_Copy）。每次运行最多等待 600 秒，因为 hf_xet 的超时和重试时间未知；到时还没有结束时，记录"600 秒内没有失败"，然后结束子进程。
@@ -665,7 +665,7 @@
     - _Requirements: 2.10, 2.11, 2.12_
     - 设计：未核实的内容第 2 项；Components and Interfaces 第 5 节「`classify_failure`」；发现的需求问题第 5 条
 
-  - [~] 24.4 第 1 项：Backend 运行期间访问的网络地址
+  - [ ] 24.4 第 1 项：Backend 运行期间访问的网络地址
     - 前提：3.14 已提交（任务 23.6）；Model_Cache 中已有模型。使用 GPU，按公共要求先检查显存。
     - 创建 `tests/manual/verify_backend_network.py <vllm|transformers>`。对每个 Backend：先用同一个 `BACKEND` 运行一次 `./start.sh`（Ready 后 SIGINT），使 Install_Record 一致、第 5 步不运行 pip；然后按 design.md 第 1 项的步骤在 strace 下运行（vllm 在 Ready 后再运行 660 秒，transformers 再运行 60 秒）。`BACKEND` 用环境变量设置，不修改 `.env`。SIGINT 只发给 Framework 进程（`start.sh` exec 之后的进程），不发给 strace 和整个进程组；检查退出码为 0。
     - 分析 trace：以 `execve` 执行 `.venv/bin/vllm` 或 `.venv/bin/transformers` 的时刻为界，列出之后全部非回环的 `connect` 目标，以及发往 `127.0.0.53:53` 的查询中的主机名。对每个非回环的 UDP `connect`（例如 vLLM `get_ip()` 的 `connect(("8.8.8.8", 80))`），记录同一个 fd 之后有没有 `sendto`、`sendmsg`、`sendmmsg`，即是否真的发送了数据。跟踪的系统调用不包括 `write`，报告写明这个限制。
@@ -675,7 +675,7 @@
     - _Requirements: 3.4, 3.14_
     - 设计：未核实的内容第 1 项；Data Models「Backend_Process 的环境变量」
 
-  - [~] 24.5 第 4 项：7.13 的失败分支在真实 Backend 上的行为
+  - [ ] 24.5 第 4 项：7.13 的失败分支在真实 Backend 上的行为
     - 不修改 `tests/test_integration.py`。创建 `tests/manual/hold_gpu_memory.py <GiB>` 和 pytest 插件 `tests/manual/shorten_run_limit.py`（按 design.md）。使用 GPU，按公共要求先检查显存。
     - (a) 真实失败：在后台运行 `hold_gpu_memory.py 6`，确认显存已被占用，然后运行 `.venv-test/bin/pytest -m integration -k test_both_backends -s`。检查 design.md 列出的预期：pytest 退出码 1；失败信息；vLLM 的 `Free memory on device` 错误；Framework 的 `Backend_Process 已退出` 行；没有以 `[transformers]` 开头的行。pytest 退出后做 design.md 列出的进程、端口和显存检查，然后结束 `hold_gpu_memory.py`，确认显存回到运行前的值。
     - (b) 真实超时：不运行 `hold_gpu_memory.py`。先确认 Install_Record 记录的是 `vllm`（(a) 的第 5 步已写入），所以 (b) 的第 5 步不运行 pip。运行 `LLMFW_RUN_LIMIT_S=15 .venv-test/bin/python -m pytest -p tests.manual.shorten_run_limit -m integration -k test_both_backends -s`。检查失败信息为 `BACKEND=vllm：超过 15 秒（7.9）`，没有以 `[transformers]` 开头的行；从输出的最后几行记录超时发生时处于哪一步。pytest 退出后做同样的检查（这时没有任何计算进程）。
@@ -684,7 +684,7 @@
     - _Requirements: 7.9, 7.13_
     - 设计：未核实的内容第 4 项；Testing Strategy「集成测试」
 
-  - [~] 24.6 第 7 项：vLLM 选择 FlashInfer 时的行为
+  - [ ] 24.6 第 7 项：vLLM 选择 FlashInfer 时的行为
     - 创建 `tests/manual/verify_flashinfer.sh` 和 `tests/manual/timed_run.py`。`timed_run.py` 是 design.md 第 5 项描述的启动程序：在新会话中运行命令，每行前加从启动起的秒数，记录 PID 和退出码；任务 24.7 也使用它。使用 GPU，按公共要求先检查显存。不运行 `vllm download-kernels`。
     - 按 design.md 第 7 项设置环境变量：缓存目录都在 `$T` 中；`BACKEND=vllm`、`BACKEND_ARGS=--attention-backend FLASHINFER`（环境变量覆盖 Env_File，不修改 `.env`）。运行第 1 至 3 步；第 3 步是设置 `CUDA_HOME` 的对照运行，它的结果不作为结论。
     - 报告第 7 项记录 design.md 第 2 步列出的每一项和判定结果。系统 `nvcc` 12.0 使编译失败时，按公共要求记录；是否处理（例如声明 `vllm download-kernels` 或设置 `CUDA_HOME`）由用户决定。
@@ -693,7 +693,7 @@
     - _Requirements: 3.4, 3.5_
     - 设计：未核实的内容第 7 项（`timed_run.py` 见第 5 项）
 
-  - [~] 24.7 第 5 项：第一次安装依赖和下载模型的用时
+  - [ ] 24.7 第 5 项：第一次安装依赖和下载模型的用时
     - 前提：任务 23 至 24.6 的改动都已提交，工作区中没有未提交的代码改动（脚本克隆已提交的代码）。`/home` 所在分区的空闲空间不少于 20 GB（design.md 估计需要约 14 GB，另留余量），不足时停下来询问用户。使用 GPU，按公共要求先检查显存。
     - 创建 `tests/manual/verify_first_install.sh`，使用任务 24.6 的 `timed_run.py`。按 design.md 第 5 项的 5 个步骤运行：临时目录用 `mktemp -d /home/liwenchen/llmfw-first-install.XXXXXX` 创建；用环境变量把缓存改到临时目录；保留用户的 pip 配置和代理变量。每次运行最多等待 3600 秒（7.9 时限的两倍）；超过时结束这次运行的全部进程，记录到当时为止的结果。
     - 报告第 5 项记录：第 5 步的用时；下载的用时；vllm 到 Ready 的用时；切换到 transformers 时增量安装的用时；`du -sb` 得到的各项大小；判定结果（vllm 到 Ready 的用时加约 1 秒是否少于 1800 秒，7.9）。超过 1800 秒时按公共要求记录；design.md"发现的需求问题"第 7 条由任务 24.8 更新。
@@ -702,7 +702,7 @@
     - _Requirements: 7.9_
     - 设计：未核实的内容第 5 项；发现的需求问题第 7 条
 
-  - [~] 24.8 汇总验证结果
+  - [ ] 24.8 汇总验证结果
     - 在 design.md「未核实的内容」中为第 1 至 7 项写入状态（符合预期、不符合预期、本机不能验证）和结果摘要，并引用 `docs/test/verification-report.md`。design.md 要求写入结果的地方也一起更新："发现的需求问题"第 5 条（第 2 项的结果）和第 7 条（第 5 项的结果）。design.md 的其他部分、requirements.md 和产品代码不变。
     - 完成 `docs/test/verification-report.md` 的结论：每一项一行，写出状态、关键数据、是否需要用户决定，以及 design.md 给出的处理方式。
     - 在 `docs/plan/progress.md` 记录任务 24：每一项的结果、删除的临时目录、保留的 `ubuntu:24.04` 镜像、缓存目录修改时间的变化，以及需要用户决定的结果。
@@ -710,7 +710,7 @@
     - _Requirements: 2.10, 2.11, 2.12, 3.4, 3.5, 3.14, 4.7, 4.15, 7.2, 7.9, 7.13_
     - 设计：未核实的内容；发现的需求问题第 5、7 条
 
-- [~] 25. 最终检查点
+- [ ] 25. 最终检查点
   - 运行 `.venv-test/bin/pytest`：全部通过、0 个跳过、60 秒以内。在后台运行 `.venv-test/bin/python tests/support/check_suite.py`，记录 (a) 至 (g) 每个条件的结果。
   - 按"验证任务的公共要求"检查进程、8000 端口、显存（空闲显存约 70% 以上）和 `.env`、`.env.example`。然后在后台运行 `.venv-test/bin/pytest -m integration -s -v`（包括 7.14 的改动），日志写到仓库之外，轮询，确认全部通过。结束后再做同样的检查，并确认 `/tmp` 中没有 `llm-framework-test-hf-home-*` 目录。
   - 失败时查明原因。原因在本轮修改的代码或测试中时：修复，重新运行 `pytest`、`check_suite.py` 和 `pytest -m integration`，记录并提交，然后通知用户（AGENTS.md 第 13 节）。原因是任务 24 记录的、需要用户决定的问题时：不修改，记录并询问用户。
