@@ -1,0 +1,209 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "20.1 编写 `tests/test_integration.py`": [
+      {
+        "executionId": "15132a50-b9d2-4aa7-a4c7-b1ecfcc5af97",
+        "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
+        "timestamp": 1793464264692
+      },
+      {
+        "executionId": "15132a50-b9d2-4aa7-a4c7-b1ecfcc5af97",
+        "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
+        "timestamp": 1793464306587
+      },
+      {
+        "executionId": "15132a50-b9d2-4aa7-a4c7-b1ecfcc5af97",
+        "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
+        "timestamp": 1793466179653
+      }
+    ],
+    "20.2 运行集成测试并记录结果": [
+      {
+        "executionId": "15132a50-b9d2-4aa7-a4c7-b1ecfcc5af97",
+        "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
+        "timestamp": 1793464274347
+      },
+      {
+        "executionId": "15132a50-b9d2-4aa7-a4c7-b1ecfcc5af97",
+        "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
+        "timestamp": 1793466221862
+      },
+      {
+        "executionId": "15132a50-b9d2-4aa7-a4c7-b1ecfcc5af97",
+        "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
+        "timestamp": 1793467887289
+      }
+    ],
+    "21. 最终检查点": [
+      {
+        "executionId": "15132a50-b9d2-4aa7-a4c7-b1ecfcc5af97",
+        "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
+        "timestamp": 1793464278863
+      },
+      {
+        "executionId": "15132a50-b9d2-4aa7-a4c7-b1ecfcc5af97",
+        "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
+        "timestamp": 1793467916232
+      }
+    ],
+    "20. 集成测试（所有计划步骤完成后才运行）": [
+      {
+        "executionId": "15132a50-b9d2-4aa7-a4c7-b1ecfcc5af97",
+        "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
+        "timestamp": 1793467896038
+      }
+    ],
+    "22.1 改正提交 `901003e` 的提交信息（标题行后缺少空行）": [
+      {
+        "executionId": "01cc3c44-290b-4be5-9464-5cb6472b8c31",
+        "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
+        "timestamp": 1793529651940
+      },
+      {
+        "executionId": "01cc3c44-290b-4be5-9464-5cb6472b8c31",
+        "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
+        "timestamp": 1793529707675
+      },
+      {
+        "executionId": "01cc3c44-290b-4be5-9464-5cb6472b8c31",
+        "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
+        "timestamp": 1793530318794
+      }
+    ],
+    "22.2 删除 `/tmp` 中遗留的 `llm-framework-test-hf-home-*` 目录": [
+      {
+        "executionId": "01cc3c44-290b-4be5-9464-5cb6472b8c31",
+        "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
+        "timestamp": 1793529654493
+      },
+      {
+        "executionId": "01cc3c44-290b-4be5-9464-5cb6472b8c31",
+        "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
+        "timestamp": 1793529708853
+      },
+      {
+        "executionId": "01cc3c44-290b-4be5-9464-5cb6472b8c31",
+        "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
+        "timestamp": 1793530320225
+      }
+    ],
+    "22.3 提交 spec 文档和 `tasks.meta.json`": [
+      {
+        "executionId": "01cc3c44-290b-4be5-9464-5cb6472b8c31",
+        "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
+        "timestamp": 1793529656513
+      },
+      {
+        "executionId": "01cc3c44-290b-4be5-9464-5cb6472b8c31",
+        "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
+        "timestamp": 1793530328969
+      }
+    ],
+    "23.1 识别显存比例参数（3.12、3.13）": [
+      {
+        "executionId": "01cc3c44-290b-4be5-9464-5cb6472b8c31",
+        "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
+        "timestamp": 1793529658749
+      }
+    ],
+    "23.2 关闭 vLLM 的使用统计（3.14）": [
+      {
+        "executionId": "01cc3c44-290b-4be5-9464-5cb6472b8c31",
+        "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
+        "timestamp": 1793529660873
+      }
+    ],
+    "23.3 修复创建 socket 失败时的错误处理（4.7）": [
+      {
+        "executionId": "01cc3c44-290b-4be5-9464-5cb6472b8c31",
+        "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
+        "timestamp": 1793529663311
+      }
+    ],
+    "23.4 代理变量（7.10、7.14）": [
+      {
+        "executionId": "01cc3c44-290b-4be5-9464-5cb6472b8c31",
+        "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
+        "timestamp": 1793529666412
+      }
+    ],
+    "23.5 README 和 README 的测试（6.9、6.12、6.13、6.14）": [
+      {
+        "executionId": "01cc3c44-290b-4be5-9464-5cb6472b8c31",
+        "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
+        "timestamp": 1793529668899
+      }
+    ],
+    "23.6 检查点：运行测试、更新报告、提交": [
+      {
+        "executionId": "01cc3c44-290b-4be5-9464-5cb6472b8c31",
+        "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
+        "timestamp": 1793529671620
+      }
+    ],
+    "24.1 第 6 项：`check_suite.py` 的断网条件 (e)": [
+      {
+        "executionId": "01cc3c44-290b-4be5-9464-5cb6472b8c31",
+        "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
+        "timestamp": 1793529673869
+      }
+    ],
+    "24.2 第 3 项：`::` 双栈的 A 至 D 四种情况": [
+      {
+        "executionId": "01cc3c44-290b-4be5-9464-5cb6472b8c31",
+        "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
+        "timestamp": 1793529676092
+      }
+    ],
+    "24.3 第 2 项：`hf_xet` 传输层出错时的异常类型和分类": [
+      {
+        "executionId": "01cc3c44-290b-4be5-9464-5cb6472b8c31",
+        "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
+        "timestamp": 1793529678878
+      }
+    ],
+    "24.4 第 1 项：Backend 运行期间访问的网络地址": [
+      {
+        "executionId": "01cc3c44-290b-4be5-9464-5cb6472b8c31",
+        "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
+        "timestamp": 1793529681160
+      }
+    ],
+    "24.5 第 4 项：7.13 的失败分支在真实 Backend 上的行为": [
+      {
+        "executionId": "01cc3c44-290b-4be5-9464-5cb6472b8c31",
+        "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
+        "timestamp": 1793529683499
+      }
+    ],
+    "24.6 第 7 项：vLLM 选择 FlashInfer 时的行为": [
+      {
+        "executionId": "01cc3c44-290b-4be5-9464-5cb6472b8c31",
+        "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
+        "timestamp": 1793529686160
+      }
+    ],
+    "24.7 第 5 项：第一次安装依赖和下载模型的用时": [
+      {
+        "executionId": "01cc3c44-290b-4be5-9464-5cb6472b8c31",
+        "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
+        "timestamp": 1793529688444
+      }
+    ],
+    "24.8 汇总验证结果": [
+      {
+        "executionId": "01cc3c44-290b-4be5-9464-5cb6472b8c31",
+        "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
+        "timestamp": 1793529690917
+      }
+    ],
+    "25. 最终检查点": [
+      {
+        "executionId": "01cc3c44-290b-4be5-9464-5cb6472b8c31",
+        "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
+        "timestamp": 1793529693371
+      }
+    ]
+  }
+}

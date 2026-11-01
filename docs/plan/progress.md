@@ -437,3 +437,84 @@ design.md 没有同步以下差异。实现和测试按下面的方式处理。
 3. `.kiro/specs/llm-execution-framework/tasks.meta.json` 是任务工具新建的文件，没有加入 git。
 4. 任务 21 开始前，协调者发现一个不知道由谁启动的 Framework 实例，它已经运行了约 4 小时 41 分钟，经用户同意后停止。本任务开始时，没有 `start.sh`、`llm_framework`、vLLM 或 `transformers serve` 进程，8000 端口空闲。
 5. Install_Record 现在记录 `transformers`。下一次以 `BACKEND=vllm` 运行 `./start.sh` 时，第 5 步会运行一次 pip（本任务中约 2.9 秒，没有安装包）。
+
+## 任务 22：仓库整理
+
+### 任务 22.1：改正提交 `901003e` 的提交信息（标题行后缺少空行）
+
+任务 21 的提交 `901003e` 的提交信息在标题行后没有空行，所以 `git log --format=%s` 把标题行和正文连成一行。任务 22.1 用 `git commit --amend --only -F <信息文件>` 在标题行后加入一个空行，提交中的文件没有改变。22.1 不修改仓库中的文件，本节由任务 22.3 写入并提交。
+
+- 旧哈希：`901003e`（完整哈希 `901003e1f54c375953bd2544c7553402c4811800`）。没有分支或标签包含它（`git for-each-ref --contains 901003e` 没有输出），它只在 reflog 中（`HEAD@{1}`）。
+- 新哈希：`f3e624e`（完整哈希 `f3e624ef956c2876c557397d0cb49475d079a3d6`）。分支 `main` 指向它。
+
+#### 重新运行"之后确认"的检查
+
+任务 22.3 在 2026-11-01 重新运行了这些检查。检查在修改 design.md 和暂存文件之前运行。结果与 22.1 的返回信息相同。
+
+- `git diff 901003e HEAD` 为空：`git diff --quiet 901003e HEAD` 的退出码为 0，`git diff 901003e HEAD` 输出 0 字节。两个提交的 tree 都是 `40bcf9e09aa49ce21c679c54702c3e2af5ca3470`，parent 都是 `cc633d11b9d9932f2d6fbe31853e96bb4ac35604`（`cc633d1`）。
+- 提交信息：用 `git log -1 --format=%B` 取得两个提交的信息，逐行比较。新信息的第 1 行与原文的第 1 行相同，即 `docs: record final checkpoint results and open issues (task 21)`。新信息的第 2 行为空。新信息的第 3 行起与原文的第 2 行起相同。用 `git cat-file commit` 取得提交对象中的信息再比较，结果相同：原文 21 行，新信息 22 行，只差第 2 行的空行。
+- `git log -1 --format=%s` 只输出 1 行，即标题行（63 个字符）。对照：`git log -1 --format=%s 901003e` 输出的一行含有标题行和全部正文（1,237 个字符）。
+- 暂存区为空：`git diff --cached --quiet` 的退出码为 0。
+- 信息文件和它的临时目录：22.1 的返回信息中没有它们的路径。`TMPDIR` 没有设置，`/tmp` 中没有当前用户在 2026-11-01 修改的 `tmp.*` 目录（`mktemp -d` 默认的目录名称）。
+
+### 任务 22.2：删除 `/tmp` 中遗留的 `llm-framework-test-hf-home-*` 目录
+
+这些目录是 `tests/conftest.py` 的会话临时目录（`HF_HOME`），由以前被中断的测试会话留下（见任务 21 遗留问题"其他"第 2 条）。本任务只删除这 7 个目录。仓库中只改了本文件，没有修改代码、测试和 spec 文档。本节由任务 22.3 提交。
+
+#### 删除前的检查
+
+检查在 2026-11-01 以当前用户 `liwenchen`（uid 1001）运行，没有使用 root 权限。任务中要求停下来询问用户的条件都不成立。
+
+- 目录集合：`/tmp` 中匹配 `llm-framework-test-hf-home-*` 的条目有 7 个，与任务列出的 7 个目录相同。
+- 属主和内容：7 个都是目录（不是符号链接），属主是 `liwenchen`，权限 `0700`，大小 4096 字节，里面没有文件和子目录。它们与 `/tmp` 在同一个文件系统上，里面没有挂载点。创建时间在 2026-10-29 21:15 至 2026-10-31 16:21（+0800）之间，修改时间与创建时间相同。
+- 进程：`/proc` 的挂载选项是 `rw`（没有 `hidepid`），能看到全部 573 个进程。按实际用户（real UID）分组：`liwenchen` 50 个，root 362 个，其他用户 161 个。
+  - 能读取 `/proc/<PID>/environ`、`cwd`、`fd` 的进程有 43 个，都属于 `liwenchen`。另外也读取了它们的 `maps`（映射到内存的文件）。没有进程的环境变量、工作目录、打开的文件或映射的文件含有这个前缀。
+  - 不能读取的进程有 530 个：`liwenchen` 的 7 个（2 个 `su` 和 `fusermount3` 以 root 为有效用户运行；`systemd`、`(sd-pam)` 和 2 个 `sshd` 是登录会话的进程），以及 root 和其他用户的全部进程。读取它们需要 root 权限，所以本任务不能确认这些进程没有使用这些目录。
+  - 补充检查：全部 573 个进程的 `/proc/<PID>/cmdline` 都能读取，没有一个含有这个前缀。目录的权限是 `0700`，所以 root 以外的其他用户的进程不能进入这些目录。
+
+#### 删除
+
+2026-11-01 18:48:19（+0800），逐个写出完整路径运行 `rm -rf -- <完整路径>`，没有使用通配符。7 个命令的退出码都是 0。删除的目录：
+
+- `/tmp/llm-framework-test-hf-home-5l8vfptg`
+- `/tmp/llm-framework-test-hf-home-5lu81eeh`
+- `/tmp/llm-framework-test-hf-home-ag97q6ar`
+- `/tmp/llm-framework-test-hf-home-irh93pfu`
+- `/tmp/llm-framework-test-hf-home-ry1z22sa`
+- `/tmp/llm-framework-test-hf-home-y97x3a4b`
+- `/tmp/llm-framework-test-hf-home-yrm09r_6`
+
+#### 删除后的确认
+
+- `ls -ld -- <7 个完整路径>` 对每个路径都报告 `No such file or directory`。
+- `find /tmp -maxdepth 1 -name 'llm-framework-test-hf-home-*'` 没有输出，退出码 0。`/tmp` 中没有匹配这个前缀的目录。
+
+### 任务 22.3：提交 spec 文档和 `tasks.meta.json`
+
+#### 改动
+
+- `.kiro/specs/llm-execution-framework/design.md` 第 9 行："本文档按实现（提交 `901003e`）同步"改为"本文档按实现（提交 `f3e624e`）同步"。原因：22.1 的 amend 之后，`901003e` 只在 reflog 中。`f3e624e` 与它的 tree 相同，所以这一行所说的实现版本不变。
+  - 修改前，`git grep -n 901003e` 在 design.md 中只找到第 9 行。用 grep 检查工作区中的 design.md，结果相同。
+  - 修改后，design.md 中没有 `901003e`，`f3e624e` 只在第 9 行。文件大小不变（157,968 字节，两个哈希都是 7 个字符），行数不变（1,308 行）。design.md 的其他内容没有改变。
+- 以下地方引用 `901003e`，它们是历史记录，没有修改：tasks.md 中的 8 处（第 531、532、533、535、550、551 行的任务 22.1、22.3，以及第 730、740 行），`tasks.meta.json` 中任务 22.1 的名称，本文件的任务 22.1 和本节。
+- 提交以下 5 个文件。除了 design.md 第 9 行和本文件的任务 22.1、22.3 两节，本任务没有修改它们的内容。
+  - `.kiro/specs/llm-execution-framework/requirements.md`：本轮（2026-11-01）更新的 3.12、3.13、3.14、6.9、6.12、6.13、6.14、7.10、7.14，以前没有提交。
+  - `.kiro/specs/llm-execution-framework/design.md`：本轮按实现同步的内容和上述需求的设计（Overview 中本次同步的说明，附录"与实现同步的差异"），以及上面的第 9 行。
+  - `.kiro/specs/llm-execution-framework/tasks.md`：本轮的任务 22 至 25。任务状态由协调者更新：提交时 22.1、22.2 为 `[x]`，22.3 为 `[-]`。
+  - `.kiro/specs/llm-execution-framework/tasks.meta.json`：任务工具的状态文件。按用户的要求，从本次提交起由 git 跟踪。以前它没有加入 git（任务 21 遗留问题"其他"第 3 条）。
+  - `docs/plan/progress.md`：任务 22 一节（22.1、22.2 和本节）。
+- 没有修改代码和测试。
+
+#### 提交前的检查
+
+写完本节之后、暂存文件之前，`git status --short` 的输出如下。只有上面的 5 个文件，没有其他改动。
+
+```
+ M .kiro/specs/llm-execution-framework/design.md
+ M .kiro/specs/llm-execution-framework/requirements.md
+ M .kiro/specs/llm-execution-framework/tasks.md
+ M docs/plan/progress.md
+?? .kiro/specs/llm-execution-framework/tasks.meta.json
+```
+
+逐个写出这 5 个文件名运行 `git add`，然后用 `git commit -F <信息文件>` 创建新的提交。没有使用 `--amend`，没有跳过 hooks。提交信息的第 2 行为空。本节与这些文件在同一个提交中，所以本节不记录这个提交的哈希和提交后的检查结果。它们写在任务 22.3 的返回信息中。
