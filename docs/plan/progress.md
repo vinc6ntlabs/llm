@@ -997,3 +997,51 @@ FAILED tests/test_service.py::test_bind_fails_when_kernel_has_no_ipv6[::] - OSEr
 需要用户决定的问题（第一次执行的第 2 条，仍然存在）：GPU 被另一个用户的进程（PID 3945521）占用。本次运行后空闲显存 8655 MiB，约占总显存 16303 MiB 的 53%。任务 24.4 至 24.7 要求约 70% 以上。
 
 提交：逐个写出 7 个文件名运行 `git add`（`tests/support/check_suite.py`、design.md、`docs/test/verification-report.md`、`docs/test/unit-test-report.md`、本文件、tasks.md、`tasks.meta.json`），然后创建新的提交。tasks.md 和 `tasks.meta.json` 是协调者更新的当前内容，本任务没有修改它们。没有使用 `--amend`，没有跳过 hooks。本节与这些文件在同一个提交中，所以本节不记录这个提交的哈希和提交后的检查。
+
+### 任务 24.2：第 3 项，`::` 双栈的 A 至 D 四种情况
+
+状态：**完成，6 次运行的结果都符合预期。** 方法、命令、完整的对照表和输出见 `docs/test/verification-report.md` 第 3 项。
+
+#### 改动
+
+- `tests/manual/__init__.py`（新文件，空）：design.md 的公用规则，使第 4 项的 pytest 插件可以用模块名加载。
+- `tests/manual/verify_dual_stack.py`（新文件）：宿主机部分在 `tempfile.mkdtemp()` 创建的临时目录中写 A、C 的 seccomp 配置，用 gcc 编译 B 的 LD_PRELOAD 库，每种情况用公用 docker 设置加这种情况的参数启动一个容器，把结果与 design.md 的预期逐项对照，最后删除临时目录。容器内部分（`--inner <情况> --work <临时目录>`）对每个 `HOST` 放一个 Complete_Copy，`HF_ENDPOINT` 指向已关闭的端口，运行 `tests/support/run_framework.py`（`BACKEND=fake`），输出退出码、输出、是否 Ready 和经 `127.0.0.1:<PORT>`、`[::1]:<PORT>` 的连接结果。退出码：0 全部符合预期，1 有不符合预期的结果，2 本机不能执行。
+- `docs/test/verification-report.md` 第 3 项：本任务的结果。
+- 没有修改 `service.py`、其他产品代码、requirements.md 和 design.md。
+
+#### 验证
+
+- 后台运行 `.venv-test/bin/python -u tests/manual/verify_dual_stack.py`（日志在 `/tmp` 的 `mktemp -d` 目录中）：2026-11-01 23:52:54 至 23:52:59，退出码 0，输出"全部符合预期。"。4 次 `docker run` 的退出码都是 0；每次返回后容器都不存在。
+
+  | 情况 | `HOST` | 退出码 | Ready | 经 `127.0.0.1:<PORT>` | 经 `[::1]:<PORT>` | 与预期 |
+  |---|---|---|---|---|---|---|
+  | A | `::` | 1 | 否 | 拒绝连接 | 拒绝连接 | 符合：原因 `Operation not permitted`，没有"下载计划"行 |
+  | B | `::` | 1 | 否 | 拒绝连接 | 拒绝连接 | 符合：原因 "`::` 不能同时接受 IPv4 连接"，没有"下载计划"行 |
+  | C | `::` | 1 | 否 | 拒绝连接 | `EAFNOSUPPORT` | 符合：原因 `Address family not supported by protocol`，有 `HOST`、`PORT` |
+  | C | `::1` | 1 | 否 | 拒绝连接 | `EAFNOSUPPORT` | 符合：同上 |
+  | D | `::1` | 1 | 否 | 拒绝连接 | `EADDRNOTAVAIL` | 符合：原因 `Cannot assign requested address` |
+  | D | `::` | 0 | 是（`http://[::]:51775/v1`） | HTTP 200，Fake_Backend 的固定回复 | `EADDRNOTAVAIL` | 符合：进入 Ready，IPv4 请求得到回复，SIGTERM 后退出码 0 |
+
+  失败的 5 次运行都没有 traceback，也没有"下载计划"行、2.10 的警告或 Fake_Backend 的输出。C 的结果说明任务 23.3 的修复在真实进程中生效。
+- 本机不能验证的 3 种情况（design.md）：其他操作系统；用 `ipv6.disable=1` 启动的真实内核（C 只模拟同一个 errno）；`setsockopt` 成功但不起作用的真实系统（B 只是模拟）。
+- `.venv-test/bin/pytest --co -q`：收集 189 个测试（2 个 integration 测试被取消选择），没有收集 `tests/manual` 中的文件。没有运行完整的 `.venv-test/bin/pytest`：本任务没有修改产品代码和测试。
+- 运行前（23:44:52）和运行后（23:54:09）的检查：没有 `start.sh`、`llm_framework`、vLLM（包括 `EngineCore`）、`transformers serve`、`check_suite.py`、pytest、`run_framework.py`、Fake_Backend 或本脚本的进程；8000 端口空闲；`.env`、`.env.example` 的 SHA-256 不变；没有名称以 `llmfw-verify-` 开头的容器；`ubuntu:24.04` 镜像保留。显存：运行前已用 7182 MiB、空闲 8655 MiB（另一个用户的 PID 3945521，6994 MiB）；运行后已用 6420 MiB、空闲 9417 MiB（用户 `zhoujifeng` 的 PID 3974558，23:48:24 启动，6232 MiB；PID 3945521 已不存在）。这两个进程都不是本任务启动的，本任务没有操作它们，也不使用 GPU。
+- 临时文件：`/tmp/llmfw-verify-dual-stack-_e5p6gax`（seccomp 配置、LD_PRELOAD 库的源文件和库、`home/`、6 次运行的 Complete_Copy，共 22 个文件）由脚本删除；`/tmp/llmfw-verify-242-run.dvAQJI`（日志和状态文件）在结果写进报告之后删除。`ls` 确认两个目录都不存在。4 个容器都用 `--rm` 运行，结束后不存在。
+
+#### 设计没有写明的实现决定
+
+1. 每种情况一个容器，容器内部分按 tasks.md 的顺序运行这种情况的全部 `HOST`。容器名都是 `llmfw-verify-dual-stack-<PID>`，依次运行。
+2. B 只用公用 docker 设置，没有网络参数（design.md 没有为 B 规定网络参数），所以容器在 docker 默认的 bridge 网络中。`LD_PRELOAD` 只设置在 Framework 进程的环境中，所以容器内部分自己的连接检查不受影响。
+3. 连接检查：每个地址发送一个 `POST /v1/chat/completions`（超时 5 秒）。进入 Ready 时在 SIGTERM 之前检查；Framework 先退出时在它退出之后检查。
+4. 失败的每次运行都检查完整的 4.7 错误信息（有 `HOST`、`PORT` 和表中的原因）。design.md 只为 A 写出了完整的一行，B、C 和 D 的 `::1` 用同样的格式。"没有下载计划行"只按 design.md 对 A、B 判定，其他运行作为数据输出。
+5. `PORT` 和已关闭的端口：同时绑定两个 `("127.0.0.1", 0)`，所以两者不同。容器有自己的网络命名空间，这些端口不影响宿主机的 8000 端口。
+6. 等待上限（design.md 没有规定）：等待 Ready 或退出 20 秒，SIGTERM 后等待退出 20 秒，每个容器 120 秒；容器超时时运行 `docker kill <容器名>`。
+7. 临时目录用 `tempfile.mkdtemp()` 创建（与 `mktemp -d` 相同，`check_suite.py` 也这样做）。seccomp 配置中的数值用 Python 的常量（`socket.IPPROTO_IPV6`、`socket.IPV6_V6ONLY`、`socket.AF_INET6`、`errno.EPERM`、`errno.EAFNOSUPPORT`），在 Linux x86_64 上等于 design.md 中的 41、26、10、1、97。
+8. 容器内部分另外输出网络接口和 `all`、`default`、`lo` 的 `disable_ipv6`，用来确认每种模拟是否生效。结果：A、C 只用 `--network none` 时 `lo` 上的 IPv6 是打开的；D 中三个值都是 1。
+
+#### 遗留问题
+
+- 本项没有需要用户决定的问题。
+- GPU 仍被另一个用户的进程占用：运行后空闲显存 9417 MiB，约占总显存 16303 MiB 的 58%。任务 24.4 至 24.7 要求约 70% 以上。
+
+提交：逐个写出 6 个文件名运行 `git add`（`tests/manual/__init__.py`、`tests/manual/verify_dual_stack.py`、`docs/test/verification-report.md`、本文件、tasks.md、`tasks.meta.json`），然后创建新的提交。tasks.md 和 `tasks.meta.json` 是协调者更新的当前内容，本任务没有修改它们。没有使用 `--amend`，没有跳过 hooks。本节与这些文件在同一个提交中，所以本节不记录这个提交的哈希和提交后的检查。

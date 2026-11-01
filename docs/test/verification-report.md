@@ -47,7 +47,144 @@ design.md「未核实的内容」列出 7 项还没有在本机验证的行为�
 
 ## 第 3 项：`::` 双栈在不能双栈或没有 IPv6 的环境中的行为（4.7、4.15）
 
-任务 24.2 填写。
+任务 24.2，2026-11-01。
+
+### 状态
+
+**完成，6 次运行的结果都符合预期。** 4 种情况的 6 个 `HOST` 都在 docker 容器中用真实的 Framework 进程（`tests/support/run_framework.py`，Fake_Backend）运行。A、B、C 和 D 的 `::1` 在下载之前以 1 退出，stderr 有 4.7 的错误信息（有 `HOST`、`PORT` 和预期的原因），没有 traceback，也没有"下载计划"行。D 的 `::` 进入 Ready，经 `127.0.0.1:<PORT>` 的请求得到 Fake_Backend 的回复，SIGTERM 后以 0 退出。脚本的退出码为 0，输出"全部符合预期。"。
+
+### 方法
+
+脚本：`tests/manual/verify_dual_stack.py`（同一目录中另有空文件 `tests/manual/__init__.py`）。在仓库根目录后台运行 `.venv-test/bin/python -u tests/manual/verify_dual_stack.py`，日志写到 `/tmp` 中用 `mktemp -d` 创建的目录。
+
+1. 宿主机部分用 `tempfile.mkdtemp()` 创建临时目录 `<T>`（本次为 `/tmp/llmfw-verify-dual-stack-_e5p6gax`），在其中写以下文件：
+   - `seccomp-A.json`：`defaultAction` 为 `SCMP_ACT_ALLOW`。`setsockopt` 的第 2 个参数（index 1）为 41（`IPPROTO_IPV6`）并且第 3 个参数（index 2）为 26（`IPV6_V6ONLY`）时，动作为 `SCMP_ACT_ERRNO`，`errnoRet` 为 1（`EPERM`）。
+   - `seccomp-C.json`：`defaultAction` 为 `SCMP_ACT_ALLOW`。`socket` 的第 1 个参数（index 0）为 10（`AF_INET6`）时，动作为 `SCMP_ACT_ERRNO`，`errnoRet` 为 97（`EAFNOSUPPORT`）。
+   - `v6only_readback.c` 和用 `gcc -shared -fPIC -Wall` 编译的 `v6only_readback.so`（gcc 13.3.0，退出码 0，没有输出）。库中的 `getsockopt` 先用 `dlsym(RTLD_NEXT, "getsockopt")` 调用真实的函数。真实的函数成功、`level` 为 `IPPROTO_IPV6` 并且 `optname` 为 `IPV6_V6ONLY` 时，库把读回的值改为 1。库不改变 `setsockopt`，所以设置本身成功。
+   - 空目录 `home`（容器的 `HOME`）。
+2. 每种情况启动一个容器，依次运行。容器名都是 `llmfw-verify-dual-stack-3976702`（3976702 是脚本的 PID）。`--rm` 的 `docker run` 在删除容器之后才返回，所以名称不冲突。命令是公用 docker 设置（没有 `--init`）加这种情况的参数：
+
+   ```
+   docker run --rm --name llmfw-verify-dual-stack-<PID> --user 1001:1001
+     -v /usr:/usr:ro -v <仓库>:<仓库>:ro -v <T>:<T> -e HOME=<T>/home
+     <这种情况的参数> ubuntu:24.04
+     <仓库>/.venv-test/bin/python <仓库>/tests/manual/verify_dual_stack.py --inner <情况> --work <T>
+   ```
+
+   | 情况 | 这种情况的参数 | `HOST`（运行顺序） |
+   |---|---|---|
+   | A | `--network none --security-opt seccomp=<T>/seccomp-A.json` | `::` |
+   | B | 没有参数。design.md 没有为 B 规定网络参数，所以容器在 docker 默认的 bridge 网络中。容器内部分只为 Framework 进程设置 `LD_PRELOAD=<T>/v6only_readback.so` | `::` |
+   | C | `--network none --security-opt seccomp=<T>/seccomp-C.json` | `::`、`::1` |
+   | D | `--network none --sysctl net.ipv6.conf.all.disable_ipv6=1 --sysctl net.ipv6.conf.default.disable_ipv6=1 --sysctl net.ipv6.conf.lo.disable_ipv6=1` | `::1`、`::` |
+
+3. 容器内部分（`--inner <情况>`）对每个 `HOST` 做以下步骤：
+   - 在 `<T>/<情况>-<序号>/hf` 中放一个 Complete_Copy。内容与 `tests/test_framework_e2e.py` 相同：`MODEL_ID` 为 `Org/Tiny-Model`，版本为 40 个 `a`，文件为 `config.json` 和 `model.safetensors`，记录用 `write_complete_copy` 写。
+   - 同时绑定两个 `("127.0.0.1", 0)`，得到 `PORT` 和一个已关闭的端口，`HF_ENDPOINT` 为 `http://127.0.0.1:<已关闭的端口>`。容器有自己的网络命名空间，所以这些端口不影响宿主机的 8000 端口。
+   - Framework 进程的环境变量只有 `PATH`、`HOME` 和 8 个 Config_Item（`HF_TOKEN` 为空，`BACKEND=fake`，`BACKEND_ARGS` 为空）；Env_File 不存在。
+   - 运行 `run_framework.py`，逐行读取 stdout 和 stderr，最多等待 20 秒。进入 Ready（stdout 有 `Service 已就绪` 行）时，经 `127.0.0.1:<PORT>` 和 `[::1]:<PORT>` 各发送一个 `POST /v1/chat/completions`（超时 5 秒），然后发送 SIGTERM。Framework 先退出时，在它退出之后连接这两个地址。
+   - 输出退出码、stdout、stderr、Ready 行中的 API_Base_URL 和连接结果，另外输出容器的网络接口（`/sys/class/net`）和 `all`、`default`、`lo` 的 `disable_ipv6`。
+4. 宿主机部分把结果与 design.md 表中的预期逐项对照。失败的运行检查 stderr 有完整的 4.7 错误信息 `[llm-framework] 无法监听：HOST=<HOST>，PORT=<PORT>（原因：<原因>）。`：design.md 为 A 写出了这一行；B、C 和 D 的 `::1` 用同样的格式和表中的原因。每次 `docker run` 返回后，脚本检查 `docker ps -aq --filter name=<容器名>` 为空。最后删除 `<T>`。
+
+### 结果
+
+运行时间：2026-11-01 23:52:54 至 23:52:59（约 5 秒），脚本的退出码为 0。4 次 `docker run` 的退出码都是 0，stderr 都为空；每次返回后容器都不存在。
+
+容器的网络环境（容器内部分读取）：
+
+| 情况 | 网络接口 | `disable_ipv6`（all、default、lo） |
+|---|---|---|
+| A | `lo` | 0、0、0 |
+| B | `eth0`、`lo` | 0、0、0 |
+| C | `lo` | 0、0、0 |
+| D | `lo` | 1、1、1 |
+
+实际结果与预期的对照：
+
+| 情况 | `HOST` | `PORT` | 预期（design.md） | 实际结果 | 对照 |
+|---|---|---|---|---|---|
+| A | `::` | 35995 | 退出码 1；`[llm-framework] 无法监听：HOST=::，PORT=<PORT>（原因：Operation not permitted）。`；没有"下载计划"行 | 退出码 1；stderr 只有一行 `[llm-framework] 无法监听：HOST=::，PORT=35995（原因：Operation not permitted）。`；没有"下载计划"行 | 符合 |
+| B | `::` | 60443 | 退出码 1；原因为 "`::` 不能同时接受 IPv4 连接"；没有"下载计划"行 | 退出码 1；stderr 只有一行 ``[llm-framework] 无法监听：HOST=::，PORT=60443（原因：`::` 不能同时接受 IPv4 连接）。``；没有"下载计划"行 | 符合 |
+| C | `::` | 58497 | 退出码 1；原因为 `Address family not supported by protocol`；有 `HOST`、`PORT` | 退出码 1；stderr 只有一行 `[llm-framework] 无法监听：HOST=::，PORT=58497（原因：Address family not supported by protocol）。` | 符合 |
+| C | `::1` | 40217 | 退出码 1；原因为 `Address family not supported by protocol`；有 `HOST`、`PORT` | 退出码 1；stderr 只有一行 `[llm-framework] 无法监听：HOST=::1，PORT=40217（原因：Address family not supported by protocol）。` | 符合 |
+| D | `::1` | 36469 | 退出码 1；原因为 `Cannot assign requested address` | 退出码 1；stderr 只有一行 `[llm-framework] 无法监听：HOST=::1，PORT=36469（原因：Cannot assign requested address）。` | 符合 |
+| D | `::` | 51775 | 进入 Ready；经 `127.0.0.1:<PORT>` 的请求得到回复（4.15 的 IPv4 部分）；SIGTERM 后退出码 0 | 进入 Ready，API_Base_URL 为 `http://[::]:51775/v1`；经 `127.0.0.1:51775` 的请求得到 HTTP 200 和 Fake_Backend 的固定回复 `fake-backend-reply`；SIGTERM 后退出码 0 | 符合 |
+
+连接结果（记录数据，design.md 只对 D 的 `::` 经 `127.0.0.1` 的结果规定了预期）：
+
+| 情况 | `HOST` | 连接的时刻 | 经 `127.0.0.1:<PORT>` | 经 `[::1]:<PORT>` |
+|---|---|---|---|---|
+| A | `::` | Framework 退出之后 | `ConnectionRefusedError: [Errno 111] Connection refused` | `ConnectionRefusedError: [Errno 111] Connection refused` |
+| B | `::` | Framework 退出之后 | `ConnectionRefusedError: [Errno 111] Connection refused` | `ConnectionRefusedError: [Errno 111] Connection refused` |
+| C | `::` | Framework 退出之后 | `ConnectionRefusedError: [Errno 111] Connection refused` | `OSError: [Errno 97] Address family not supported by protocol` |
+| C | `::1` | Framework 退出之后 | `ConnectionRefusedError: [Errno 111] Connection refused` | `OSError: [Errno 97] Address family not supported by protocol` |
+| D | `::1` | Framework 退出之后 | `ConnectionRefusedError: [Errno 111] Connection refused` | `OSError: [Errno 99] Cannot assign requested address` |
+| D | `::` | Ready 之后、SIGTERM 之前 | `HTTP 200：fake-backend-reply` | `OSError: [Errno 99] Cannot assign requested address` |
+
+其他观察：
+
+- A、B、C 和 D 的 `::1`：stdout 只有生效配置（标题行和 8 行 `KEY=VALUE`），stderr 只有上表中的一行。输出中没有"下载计划"行、2.10 的警告或 Fake_Backend 的输出，所以失败发生在第 7 步下载之前（4.7）。
+- 6 次运行的输出中都没有 `Traceback`。C 的结果说明任务 23.3 的修复在真实的 Framework 进程中生效：`socket(AF_INET6)` 失败时输出 4.7 的错误信息，不输出 traceback。
+- C 中，容器内部分自己连接 `[::1]` 时也得到 `EAFNOSUPPORT`，说明 seccomp 配置对容器中的全部进程生效。
+- A、C 只用 `--network none`、没有 `--sysctl` 时，`lo` 上的 IPv6 是打开的（`disable_ipv6` 都为 0），与第 6 项的探测结果一致。所以 A、B 中经 `[::1]` 的连接得到 `ECONNREFUSED`（没有进程监听）。D 中 `lo` 上没有 IPv6 地址，经 `[::1]` 的连接得到 `EADDRNOTAVAIL`。
+
+D 的 `::` 的完整输出（脚本输出的原文）：
+
+```
+stdout：
+  [llm-framework] 生效配置：
+  HF_TOKEN=
+  HF_ENDPOINT=http://127.0.0.1:55935
+  HF_HOME=/tmp/llmfw-verify-dual-stack-_e5p6gax/D-1/hf
+  MODEL_ID=Org/Tiny-Model
+  BACKEND=fake
+  BACKEND_ARGS=
+  HOST=::
+  PORT=51775
+  2026-11-01T15:52:57 fake-backend stdout: listening on 127.0.0.1:56589
+  [llm-framework] Service 已就绪：API_Base_URL=http://[::]:51775/v1，模型名称=Org/Tiny-Model
+  [llm-framework] 收到 SIGTERM，正在停止 Backend_Process。
+stderr：
+  [llm-framework] 警告：无法连接 HF_Hub：http://127.0.0.1:55935。使用 Model_Cache 中已有的副本（版本 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa）：/tmp/llmfw-verify-dual-stack-_e5p6gax/D-1/hf/hub/models--Org--Tiny-Model/snapshots/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  2026-11-01T15:52:57 fake-backend stderr: model_dir=/tmp/llmfw-verify-dual-stack-_e5p6gax/D-1/hf/hub/models--Org--Tiny-Model/snapshots/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+```
+
+A 的完整输出（B、C 和 D 的 `::1` 的输出结构相同，只有 `HF_ENDPOINT`、`HF_HOME`、`HOST`、`PORT` 和错误信息不同）：
+
+```
+stdout：
+  [llm-framework] 生效配置：
+  HF_TOKEN=
+  HF_ENDPOINT=http://127.0.0.1:59383
+  HF_HOME=/tmp/llmfw-verify-dual-stack-_e5p6gax/A-0/hf
+  MODEL_ID=Org/Tiny-Model
+  BACKEND=fake
+  BACKEND_ARGS=
+  HOST=::
+  PORT=35995
+stderr：
+  [llm-framework] 无法监听：HOST=::，PORT=35995（原因：Operation not permitted）。
+```
+
+### 本机不能验证的情况
+
+design.md 列出以下 3 种情况，本任务没有验证：
+
+1. 其他操作系统：不在范围内，README 只支持 Linux。
+2. 用 `ipv6.disable=1` 启动的真实内核：容器使用宿主机的内核。C 只用 seccomp 模拟同一个 errno（`socket(AF_INET6)` 返回 `EAFNOSUPPORT`）。
+3. `setsockopt` 成功但不起作用的真实系统：Linux 上不会出现。B 只用 LD_PRELOAD 库模拟读回的值。
+
+### 运行前后的检查
+
+- 运行前（23:44:52）：没有 `start.sh`、`llm_framework`、vLLM（包括 `EngineCore`）、`transformers serve`、`check_suite.py`、pytest、`run_framework.py`、Fake_Backend 或本脚本的进程；8000 端口空闲；nvidia-smi 报告已用显存 7182 MiB、空闲 8655 MiB（总显存 16303 MiB），计算进程是另一个用户的 PID 3945521（`.venv/bin/python`，6994 MiB）；`.env` 和 `.env.example` 的 SHA-256 都是 `e9f58d2246f8c76fb3a77b0d8eae6f768fe04a71513266f5dfdaa84ddf5389eb`（与第 6 项相同）；没有名称以 `llmfw-verify-` 开头的容器；`ubuntu:24.04` 镜像存在（ID `sha256:fe81560990fae86dc4743202b2cb4d3df98d0bcf949173cecef15ce1127ef852`，`Size` 117,404,008 字节）；`/tmp` 中没有 `llmfw-verify-*`、`llm-framework-check-suite-*` 和 `llm-framework-test-hf-home-*` 目录。gcc 为 13.3.0，docker 服务端为 29.9.1。
+- 运行后（23:54:09）：没有上述进程；8000 端口空闲；`.env`、`.env.example` 的 SHA-256 不变；没有名称以 `llmfw-verify-` 开头的容器；`ubuntu:24.04` 镜像保留（ID 和大小不变）；`/tmp` 中只有本次的日志目录（见"临时文件"），没有其他上述目录。nvidia-smi 报告已用显存 6420 MiB、空闲 9417 MiB。计算进程变为 PID 3974558（`.venv/bin/python -u scripts/sft_mc_soft.py …`，6232 MiB），属于用户 `zhoujifeng`，23:48:24 启动，父进程是 `timeout 10800 .venv/bin/python -u scripts/sft_mc_soft.py …`；运行前的 PID 3945521 已不存在。这两个进程都不是本任务启动的，本任务没有操作它们。本任务不使用 GPU。
+- `.venv-test/bin/pytest --co -q`：收集 189 个测试（另有 2 个 integration 测试被取消选择），与第 6 项的测试数量相同；收集结果中没有 `tests/manual` 中的文件。
+
+### 临时文件
+
+- `/tmp/llmfw-verify-dual-stack-_e5p6gax`：脚本用 `tempfile.mkdtemp()` 创建，结束时删除，脚本输出"删除后不存在"。删除时其中有 22 个文件。顶层为 `seccomp-A.json`、`seccomp-C.json`、`v6only_readback.c`、`v6only_readback.so`、空目录 `home/`，以及 6 次运行的目录 `A-0/`、`B-0/`、`C-0/`、`C-1/`、`D-0/`、`D-1/`（每个目录中有 Complete_Copy 的 2 个文件和它的记录）。自定义的 seccomp 配置和 LD_PRELOAD 库只用于本任务的容器，随这个目录删除。
+- `/tmp/llmfw-verify-242-run.dvAQJI`：用 `mktemp -d` 创建，其中有日志 `run.log` 和记录开始时间、结束时间、退出码的 `status`。结果写进本报告之后删除，`ls` 确认不存在。
+- 4 个容器都用 `--rm` 运行，结束后不存在。容器中只挂载了宿主机的 `/usr`（只读）、仓库（只读）和临时目录；Framework 的 `HF_HOME` 和容器的 `HOME` 都在临时目录中，所以 Framework 和 Fake_Backend 没有读写用户的缓存和配置目录。
 
 ## 第 4 项：7.13 的失败分支在真实 Backend 上的行为
 
