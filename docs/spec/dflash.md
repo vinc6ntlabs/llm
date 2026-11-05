@@ -14,7 +14,7 @@ Add the following option to the existing BACKEND_ARGS line in .env:
 Keep the JSON inside single quotes so it reaches vLLM as one argument. The
 base model remains openai/gpt-oss-20b. The draft uses BF16 and adds memory usage;
 the target continues to use MXFP4. The local profile raises
---gpu-memory-utilization from 0.75 to 0.85: the draft adds about 1.46 GiB of
+--gpu-memory-utilization from 0.75 to 0.88: the draft adds about 1.46 GiB of
 BF16 weights plus KV/activation memory. This budget must be checked at startup;
 it is not a general recommendation for GPUs shared with other processes. The draft uses Triton attention because it
 supports non-causal attention on this GPU. With 7 speculative tokens, a decode
@@ -65,3 +65,17 @@ The local pre-change .env backup is stored in the ignored file
 
 Sources: [draft model card](https://huggingface.co/z-lab/gpt-oss-20b-DFlash)
 and [vLLM speculative decoding](https://docs.vllm.ai/en/latest/features/speculative_decoding/).
+
+
+## Local verification result
+
+On 2026-11-05, the RTX 5070 Ti profile reaches Ready with DFlash, 7 speculative
+tokens, 16,384-token context, utilization 0.88, and graph sizes [8,16]. Model
+loading uses 12.16 GiB. KV cache is 1.01 GiB (21,576-token capacity); graph
+memory is 0.11 GiB. This supports one full-length 16K request; max-num-seqs=16
+is a scheduling limit, not a guarantee of 16 simultaneous full-length requests.
+
+The saved real-service check passes ordinary, streaming, two-concurrent, and
+1,887-token-input requests. Counters increase by 17 drafts, 119 proposed tokens,
+and 58 accepted tokens, proving real speculation. Observed VRAM after the checks
+is 14,390 MiB. The service is left running on port 8000.

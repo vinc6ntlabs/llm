@@ -54,3 +54,68 @@ The updated offline preflight also verifies the draft is unquantized (BF16),
 uniform_decode_query_len=8, cudagraph_capture_sizes=[8,16], and memory budget
 0.85. The saved native-JSON regression and metadata tests pass again: 19 passed
 in 0.23 s. No engine source patch or new framework configuration key is needed.
+
+
+## Runtime correction
+
+The first real launch loaded both models (12.16 GiB model memory) and captured
+the DFlash speculator. With memory utilization 0.85, KV cache had 0.54 GiB;
+the configured 16,384-token context requires 0.77 GiB. Startup stopped with a
+clear KV-capacity error and released the GPU and port. The profile was corrected
+to 0.88 based on this measured shortfall. Context, weights, and precision stay
+the same. Retest passed; the final profile is 0.88.
+
+
+## Runtime verification: passed
+
+The original service was already stopped before the new launch. Fresh process,
+listener, and NVIDIA checks showed no old engine, a free port 8000, and no GPU
+compute process. An initial automatic approval rejection based on an assumed
+old engine was resolved by those checks; the approved launch was then executed.
+No concurrent target engines were started.
+
+The final launch at utilization 0.88 reaches Ready. Target and draft load in
+12.16 GiB. KV cache is 1.01 GiB, with capacity for 21,576 tokens and a reported
+1.32x concurrency at full 16,384-token context. CUDA graphs use 0.11 GiB.
+The draft uses native vLLM code; downloaded dflash.py is not executed with
+trust-remote-code. Both attention backends are TRITON_ATTN.
+
+Command: python3 tests/manual/verify_dflash.py --backend-port 51657
+Exit status: 0. Model listing, ordinary JSON response, complete SSE stream, two
+concurrent requests, and a 1,887-token input all pass. Every answer is 4; each
+non-streaming request finishes with stop and 16 completion tokens.
+
+Prometheus counter increases during the checks:
+
+- vllm:spec_decode_num_drafts_total: 17
+- vllm:spec_decode_num_draft_tokens_total: 119
+- vllm:spec_decode_num_accepted_tokens_total: 58
+
+Thus the actual draft acceptance fraction is 58/119 (48.7%), with 7 proposals
+per draft. This is runtime evidence of active DFlash, beyond a configuration
+flag or a successful ordinary response.
+
+| Small functional sample | Before | DFlash profile |
+| --- | ---: | ---: |
+| First single response | 8.454 s | 5.712 s |
+| Warm stream | 6.513 s | 4.674 s |
+| Two concurrent responses, each | 6.245 / 6.246 s | 4.439 / 4.437 s |
+| 1,887-token input | 23.320 s | 21.521 s |
+
+The concurrent sample is about 29% faster. These short samples are not a
+representative benchmark or a guarantee. The profile also changes graph sizes
+and memory budget; the difference is not isolated to the decoding method.
+First-use Triton JIT warnings occurred for DFlash/rejection kernels, as expected
+for shapes not covered by warmup; no warning was filtered or hidden.
+
+Full local suite: 200 passed, 2 deselected in 55.24 s. The default pytest setup
+excludes two external model/network integration tests. The separate saved real
+DFlash GPU/API verification above passed. git diff --check passes.
+
+Observed VRAM after verification: 14,390 MiB used, 1,447 MiB free. API remains
+http://127.0.0.1:8000/v1, model openai/gpt-oss-20b. The service is left running,
+as requested. No weight values, system packages, or unrelated worktree edits
+were changed. The secret-bearing .env stays ignored. Its pre-DFlash backup
+remains under .venv/.llm-framework/env-before-dflash.bak (0600).
+Temporary range parts and task-created incomplete downloads were removed after
+successful file verification; the complete draft cache is retained.
