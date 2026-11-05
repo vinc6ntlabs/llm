@@ -36,7 +36,7 @@ References: [server parameters](https://github.com/ggml-org/llama.cpp/blob/b1186
 
 ## Qwen3.8 NVFP4 profile
 
-The profile `configs/.env.qwen3.8-9b-nvfp4-llama` uses the NVFP4 author's `-ngl 99` GPU offload setting and one slot for interactive use. It retains the existing 32768 context requirement; the author's minimal example uses 8192 and explicitly allows increasing it. It is not the four-slot aggregate throughput configuration.
+The profile `configs/.env.qwen3.8-9b-nvfp4-llama` follows the NVFP4 author's published server example: `-ngl 99 -c 8192`. It leaves parallelism and sampling at native defaults, with only Jinja and the external projector retained for tool/media support. Pi is configured for 8192 context and a 2048 output budget. Published throughput is not a guaranteed local result.
 
 Prepare the native tools and files before switching the root .env:
 
