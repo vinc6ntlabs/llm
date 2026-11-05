@@ -13,7 +13,7 @@ scripts/install_llama.sh          # CPU build
 scripts/install_llama.sh --cuda
 ```
 
-The CUDA option requires `.venv`'s CUDA 13 toolkit, including runtime headers and cuBLAS. It sets CUDA_HOME, CUDA_PATH and CUDACXX from `.venv`, and does not use the system nvcc. The current vLLM environment supplies this toolkit; a fresh environment needs a complete CUDA toolkit before using this option. Driver compatibility remains required. C/C++ compilers are host tools.
+The CUDA option requires `.venv`'s CUDA 13 toolkit, including runtime headers and cuBLAS. It sets CUDA_HOME, CUDA_PATH and CUDACXX from `.venv`, and does not use the system nvcc. The current vLLM environment supplies this toolkit; a fresh environment needs a complete CUDA toolkit before using this option. The installer pins runtime and cuBLAS lookup to this project toolkit; the host driver library remains system-provided. Driver compatibility remains required. C/C++ compilers are host tools.
 
 ## Configure
 
@@ -27,8 +27,25 @@ BACKEND_ARGS=--model Model-Q4_K_M.gguf --ctx-size 32768 --n-gpu-layers 99 --para
 
 Keep these values in the root `.env`, then run `./start.sh`. Keep HF_TOKEN private. The root `.env` remains unchanged by this feature.
 
-The downloader selects just the specified GGUF. It automatically includes all shards of a split GGUF and starts from the first shard. With exactly one language-model GGUF in the repository, `--model` can be omitted. Multiple quantizations require explicit selection. Vision projectors are excluded; this first implementation supports text inference.
+The downloader selects just the specified GGUF. It automatically includes all shards of a split GGUF and starts from the first shard. With exactly one language-model GGUF in the repository, `--model` can be omitted. Multiple quantizations require explicit selection. The model downloader does not fetch external vision projectors. To retain image/video input, cache a matching projector and pass its local path with `--mmproj`. The native server offloads the projector to the GPU by default. Video decoding also requires ffmpeg and ffprobe in PATH.
 
 `--model`, `--alias`, `--host` and `--port` use the downloaded local weights and framework address. Other native server arguments pass through. Do not use vLLM-specific flags in this profile. Context and GPU layer counts depend on available memory. Missing server installations and ambiguous GGUF selections produce an error.
 
 References: [server parameters](https://github.com/ggml-org/llama.cpp/blob/b11869/tools/server/README.md), [build instructions](https://github.com/ggml-org/llama.cpp/blob/b11869/docs/build.md).
+
+
+## Qwen3.8 NVFP4 profile
+
+The profile `configs/.env.qwen3.8-9b-nvfp4-llama` uses the NVFP4 author's `-ngl 99` GPU offload setting and one slot for interactive use. It retains the existing 32768 context requirement; the author's minimal example uses 8192 and explicitly allows increasing it. It is not the four-slot aggregate throughput configuration.
+
+Prepare the native tools and files before switching the root .env:
+
+```bash
+scripts/install_llama.sh --cuda
+.venv/bin/python scripts/install_media.py
+HF_HUB_DISABLE_XET=1 .venv/bin/python scripts/prepare_nvfp4.py
+```
+
+The preparation script verifies the model against the author's published SHA256 and caches a pinned same-model F16 projector from `superisaac1262/Qwen3.8-9B-Distill-GGUF`. Its project-local symlink is used by `--mmproj`. The media installer verifies pinned archive digests and keeps ffmpeg/ffprobe under .venv. It supports Linux x86_64.
+
+After stopping an old service, copy the profile to .env and restore your private HF_TOKEN if needed. Keep the previous profile as a rollback. Do not apply vLLM's FP8 performance claims to this different runtime. Actual speed depends on workload and must be measured after loading.
