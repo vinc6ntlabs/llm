@@ -33,6 +33,16 @@
 
 第 1 至 5 步中任何一步失败时，`start.sh` 输出 `[start.sh] 第 N 步（<名称>）失败：<原因>`，以退出码 1 结束，不执行后续步骤。
 
+### 项目运行环境
+
+`start.sh` 在准备 `.venv` 后设置 `VIRTUAL_ENV`，并把 `.venv/bin` 放在 `PATH` 首位。
+Framework、Backend 和它们启动的工具继承这些设置，不需要手动激活虚拟环境。
+依赖安装完成后，如果 `.venv` 的 `site-packages/nvidia/cu13` 同时包含可执行的
+`bin/nvcc` 和 `include/cuda_runtime.h`，脚本把 `CUDA_HOME`、`CUDA_PATH` 指向该目录，
+并把其 `bin` 加入 `PATH`。这会覆盖外部 CUDA 路径，避免 FlashInfer 误用旧的系统编译器。
+没有完整的项目 CUDA 工具链时，保留外部 CUDA 设置。脚本不安装或升级系统 CUDA、驱动，
+也不修改 `LD_LIBRARY_PATH`。
+
 ## 停止 Framework
 
 要停止 Framework，在运行 `./start.sh` 的终端中按 `Ctrl+C`，或者向 `start.sh` 的进程发送 `SIGTERM`。Framework 先输出一行停止信息，然后停止 Backend_Process（Framework 启动的 Backend 进程）和它的全部子进程。按 `Ctrl+C` 时，停止信息是：

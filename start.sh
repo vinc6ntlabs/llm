@@ -59,6 +59,11 @@ if [ ! -f "$STATE/venv-ready" ]; then
     fi
 fi
 
+# 子进程和编译工具使用 Project_Venv，与直接调用其中的 Python 保持一致。
+export VIRTUAL_ENV="$PWD/$VENV"
+export PATH="$VIRTUAL_ENV/bin:$PATH"
+unset PYTHONHOME
+
 step 4 "确定所选 Backend"
 # 第 1 行是 BACKEND 的生效值，其余每行是 Dependency_Spec 的一个条目。
 out=$("$PY" -m llm_framework.install_info)
@@ -103,6 +108,15 @@ if [ "$reuse" = no ]; then
         rm -f -- "$record.tmp"
         fail "无法写入 Install_Record：$record（错误输出见上方）。"
     fi
+fi
+
+# pip 安装后再检查 CUDA：首次安装和复用依赖时都能发现项目内的工具链。
+cuda_root=$("$PY" -c 'import sysconfig; from pathlib import Path; print(Path(sysconfig.get_path("purelib")) / "nvidia" / "cu13")') \
+    || fail "无法确定 Project_Venv 的 CUDA 工具链目录。"
+if [ -x "$cuda_root/bin/nvcc" ] && [ -f "$cuda_root/include/cuda_runtime.h" ]; then
+    export CUDA_HOME="$cuda_root"
+    export CUDA_PATH="$cuda_root"
+    export PATH="$VIRTUAL_ENV/bin:$cuda_root/bin:$PATH"
 fi
 
 step 6 "启动 Framework"

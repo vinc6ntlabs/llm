@@ -550,3 +550,46 @@ def test_exit_code_is_framework_exit_code(start):
     running.wait_line(r"^\[start\.sh\] 第 6 步：")
     assert running.wait_exit() == 1, running.text()
     assert "退出码 3" in running.text()
+
+
+@pytest.mark.parametrize("toolkit", ["complete", "missing", "incomplete"])
+def test_project_runtime_environment_reaches_backend(project, toolkit):
+    """Child tools must use the project environment, not an old system nvcc.
+
+    Without a complete project toolkit, keep the caller's CUDA settings.
+    Check both dependency installation and reuse without a GPU or network.
+    """
+    cuda = venv_site_packages(project.root) / "nvidia" / "cu13"
+    if toolkit != "missing":
+        (cuda / "bin").mkdir(parents=True)
+        nvcc = cuda / "bin" / "nvcc"
+        nvcc.write_text("#!/bin/sh\necho project-cuda\n")
+        nvcc.chmod(0o755)
+    if toolkit == "complete":
+        (cuda / "include").mkdir()
+        (cuda / "include" / "cuda_runtime.h").touch()
+    # Replace only the copied entry point: inspect exactly what the backend inherits.
+    (project.root / "llm_framework" / "__main__.py").write_text(
+        "import json, os, shutil\n"
+        "from llm_framework.supervisor import backend_env\n"
+        "env = backend_env(os.environ, '')\n"
+        "print('RUNTIME=' + json.dumps({k: env.get(k) for k in "
+        "('VIRTUAL_ENV', 'CUDA_HOME', 'CUDA_PATH', 'PATH')}))\n"
+        "print('PYTHON=' + str(shutil.which('python')))\n")
+    for pip_ran in (True, False):
+        result = project.run(CUDA_HOME="/external/cuda", CUDA_PATH="/external/cuda")
+        assert result.returncode == 0, result.output
+        assert result.pip_ran == pip_ran
+        runtime = json.loads(next(line.removeprefix("RUNTIME=")
+                                 for line in result.stdout.splitlines()
+                                 if line.startswith("RUNTIME=")))
+        venv = project.root / ".venv"
+        assert runtime["VIRTUAL_ENV"] == str(venv)
+        paths = runtime["PATH"].split(os.pathsep)
+        assert paths[0] == str(venv / "bin")
+        assert f"PYTHON={venv / 'bin' / 'python'}" in result.stdout
+        expected_cuda = str(cuda) if toolkit == "complete" else "/external/cuda"
+        assert runtime["CUDA_HOME"] == expected_cuda
+        assert runtime["CUDA_PATH"] == expected_cuda
+        if toolkit == "complete":
+            assert paths[1] == str(cuda / "bin")
