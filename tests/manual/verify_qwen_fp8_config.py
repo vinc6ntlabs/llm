@@ -15,6 +15,7 @@ from vllm.engine.arg_utils import EngineArgs
 from vllm.entrypoints.launchers.cli_args import make_arg_parser
 from vllm.utils.argparse_utils import FlexibleArgumentParser
 from vllm.v1.worker.gpu.cudagraph_utils import _init_minimal_kv_cache_for_profiling
+from vllm.v1.core.kv_cache_utils import _check_enough_kv_cache_memory
 
 
 def main():
@@ -22,6 +23,19 @@ def main():
     cli = make_arg_parser(FlexibleArgumentParser()).parse_args(split_backend_args(cfg.backend_args))
     engine = EngineArgs.from_cli_args(cli)
     assert engine.max_model_len == 32768
+    assert engine.gpu_memory_utilization == 0.94
+    # Replay startup measurements; this is not a new GPU measurement.
+    gib = 2**30
+    needed, available = int(1.11 * gib), int(1.04 * gib)
+    try:
+        _check_enough_kv_cache_memory(available, lambda: needed, 32768, lambda _: 30624)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('The recorded 92% budget must fail the 32K guard')
+    additional = int((engine.gpu_memory_utilization - 0.92) * 15.47 * gib)
+    _check_enough_kv_cache_memory(available + additional, lambda: needed, 32768, lambda _: 30624)
+    assert available + additional - needed > int(0.2 * gib)
     assert engine.max_num_seqs == 2
     assert engine.max_num_batched_tokens == 1024
     assert engine.compilation_config.cudagraph_capture_sizes == [1, 2]
@@ -52,7 +66,7 @@ def main():
     if active.model_id == cfg.model_id and active.backend == cfg.backend:
         assert active.backend_args == cfg.backend_args
     assert not cfg.hf_token
-    print('PASS: installed CLI accepts profile; profiling cache blocks 256 -> 2; no engine started')
+    print('PASS: installed CLI accepts profile; profiling cache blocks 256 -> 2; log-based KV budget guard passes; no engine started')
 
 
 if __name__ == '__main__':
