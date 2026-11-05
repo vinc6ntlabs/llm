@@ -1,0 +1,35 @@
+/** Reproduce Pi's 8K false-positive output clamp without making API calls. */
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+const root=path.join(os.homedir(),'.pi/agent');
+const version=fs.readFileSync(path.join(root,'install/current-version'),'utf8').trim();
+const modulePath=path.join(root,'install/releases',version,'node_modules/@earendil-works/pi-ai/dist/api/simple-options.js');
+const {buildBaseOptions}=await import(pathToFileURL(modulePath).href);
+// Pi reserves 4096 safety tokens in addition to estimating the system/tools.
+// A 4200-token estimate can fit the real model with 2K output, yet 8K is clamped.
+const context={messages:[{role:'system',content:'x'.repeat(4200*4),timestamp:1},
+    {role:'user',content:'用户',timestamp:2}]};
+const old={id:'local',contextWindow:8192,maxTokens:2048,reasoning:true};
+assert.equal(buildBaseOptions(old,context,{}).maxTokens,1);
+const current={...old,contextWindow:32768,maxTokens:8192};
+assert.equal(buildBaseOptions(current,context,{}).maxTokens,8192);
+const models=JSON.parse(fs.readFileSync(path.join(root,'models.json'),'utf8'));
+const registered=models.providers['llama-cpp'].models.find(m=>m.id==='DNR-AI/Qwen3.8-9B-Distill-NVFP4-GGUF');
+assert.equal(registered.contextWindow,32768);
+assert.equal(registered.maxTokens,8192);
+console.log('PASS: installed Pi reproduces maxTokens=1 at 8K; corrected profile permits 8192 output tokens.');
+
+if(process.argv.includes('--api-test')) {
+    const response=await fetch('http://127.0.0.1:8000/v1/chat/completions',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({model:registered.id,messages:[{role:'user',content:'Only reply with OK.'}],
+            max_tokens:128,temperature:0,chat_template_kwargs:{enable_thinking:false}})
+    });
+    assert.equal(response.status,200);
+    const result=await response.json();
+    assert.equal(result.choices[0].finish_reason,'stop');
+    console.log('PASS: running backend completes a normal request without truncation.');
+}

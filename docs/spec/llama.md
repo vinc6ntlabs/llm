@@ -36,7 +36,7 @@ References: [server parameters](https://github.com/ggml-org/llama.cpp/blob/b1186
 
 ## Qwen3.8 NVFP4 profile
 
-The profile `configs/.env.qwen3.8-9b-nvfp4-llama` follows the NVFP4 author's published server example: `-ngl 99 -c 8192`. It leaves parallelism and sampling at native defaults, with only Jinja and the external projector retained for tool/media support. Pi is configured for 8192 context and a 2048 output budget. Published throughput is not a guaranteed local result.
+The profile `configs/.env.qwen3.8-9b-nvfp4-llama` uses the NVFP4 author's `-ngl 99` and native sampling/parallel defaults, with Jinja and the external projector retained for tool/media support. Context is 32768 and Pi's output budget is 8192: the author's 8192 context example caused Pi to clamp output to one token because of its 4096-token safety reserve plus prompt estimation. Earlier local 8K/32K benchmarks showed similar decode rates. Published throughput is not a guaranteed local result.
 
 Prepare the native tools and files before switching the root .env:
 
