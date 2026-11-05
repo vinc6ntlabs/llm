@@ -27,6 +27,7 @@ def _env_file(tmp_path, text):
     ("vllm", ["vllm==0.32.0", "nvidia-cuda-nvcc==13.0.88",
               "nvidia-cuda-crt==13.0.88", "nvidia-nvvm==13.0.88"]),
     ("transformers", ["transformers[serving]==5.19.0"]),
+    ("llama", []),
 ])
 def test_outputs_backend_then_dependency_spec(tmp_path, capsys, backend, requirements):
     """验证 5.2、5.6：成功时第 1 行是 BACKEND 的生效值，之后每行一个依赖：

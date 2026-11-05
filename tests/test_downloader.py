@@ -460,3 +460,14 @@ def test_hub_address(tmp_path, endpoint, expected):
     2.11 的错误信息输出这个地址；地址不对时用户会去检查错误的服务。只测函数，不访问外网。
     """
     assert hub_address(_cfg(endpoint, tmp_path)) == expected
+
+
+def test_llama_downloads_only_the_requested_gguf(hub, tmp_path):
+    """验证 2.2、2.5、2.6：GGUF 仓库只下载指定量化，不能误取其他量化或漏下权重。"""
+    hub.add_repo(MODEL_ID, SHA2, {'chosen.gguf': b'GGUF', 'other.gguf': b'other',
+                                'model.safetensors': b'unused', 'README.md': b'readme'})
+    cfg = _cfg(hub.url, tmp_path / 'hf', BACKEND='llama', BACKEND_ARGS='--model chosen.gguf')
+    snapshot = ensure_model(cfg)
+    assert (snapshot / 'chosen.gguf').read_bytes() == b'GGUF'
+    assert not (snapshot / 'other.gguf').exists()
+    assert not (snapshot / 'model.safetensors').exists()

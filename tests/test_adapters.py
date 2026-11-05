@@ -53,7 +53,9 @@ from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from llm_framework.registry import DEFAULT_REGISTRY
 for name in DEFAULT_REGISTRY.names():
-    DEFAULT_REGISTRY.get(name).launch_spec(Path("/m"), "Org/Name", 1234, ["--x"])
+    adapter = DEFAULT_REGISTRY.get(name)
+    if name != "llama":
+        adapter.launch_spec(Path("/m"), "Org/Name", 1234, ["--x"])
 print(json.dumps(sorted(m for m in ("vllm", "transformers", "torch") if m in sys.modules)))
 """
 

@@ -61,13 +61,13 @@ def test_property_10_registry_matches_dict_model(ops):
         assert registry.names() == sorted(model)
 
 
-def test_default_registry_has_only_vllm_and_transformers():
-    """验证 3.1：默认登记表只有 vllm 和 transformers，两个名称分别对应启动 vLLM 和
+def test_default_registry_has_production_backends():
+    """验证 3.1：默认登记表包含 llama、vllm 和 transformers，名称分别对应原生 llama.cpp、vLLM 和
     Transformers 的适配器。
 
-    用户在 `.env` 中只能填这两个名称；多登记或少登记一个，README、start.sh 的安装内容
+    用户在 `.env` 中可以填写登记的后端名称；多登记或少登记一个，README、start.sh 的安装内容
     和用户的选择就会不一致。
     """
-    assert DEFAULT_REGISTRY.names() == ["transformers", "vllm"]
+    assert DEFAULT_REGISTRY.names() == ["llama", "transformers", "vllm"]
     assert isinstance(DEFAULT_REGISTRY.get("vllm"), VllmAdapter)
     assert isinstance(DEFAULT_REGISTRY.get("transformers"), TransformersAdapter)

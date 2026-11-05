@@ -4,6 +4,7 @@
 """
 
 from llm_framework.backends.base import BackendAdapter
+from llm_framework.backends.llama_adapter import LlamaAdapter
 from llm_framework.backends.transformers_adapter import TransformersAdapter
 from llm_framework.backends.vllm_adapter import VllmAdapter
 
@@ -39,7 +40,9 @@ class AdapterRegistry:
         return sorted(self._adapters)
 
 
-# 3.1：只预先登记这两个 Backend_Adapter。
+# Register production backends without importing runtime packages.
 DEFAULT_REGISTRY = AdapterRegistry()
 DEFAULT_REGISTRY.register(VllmAdapter())
 DEFAULT_REGISTRY.register(TransformersAdapter())
+
+DEFAULT_REGISTRY.register(LlamaAdapter())

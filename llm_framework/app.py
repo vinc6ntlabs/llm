@@ -123,7 +123,12 @@ def main(env_file: Path = PROJECT_ROOT / ".env",
 
     # 8. 启动 Backend_Process，Ready 后开始接收请求，运行到 Backend 退出或收到信号。
     internal_port = free_internal_port()
-    spec = adapter.launch_spec(model_dir, cfg.model_id, internal_port, backend_args)
+    try:
+        spec = adapter.launch_spec(model_dir, cfg.model_id, internal_port, backend_args)
+    except BackendArgsError as exc:
+        _emit(sys.stderr, str(exc))
+        service.stop()
+        return 1
     api_base_url = format_api_base_url(cfg.host, cfg.port_number)
     supervisor = Supervisor(spec, backend_env(os.environ, cfg.hf_home), timeouts, internal_port)
     return supervisor.run(service, stop, cfg.model_id, api_base_url)

@@ -12,6 +12,8 @@
 - `transformers` 后端可以在没有 NVIDIA GPU 的机器上用 CPU 运行。
 - 第一次运行时要能访问网络：`start.sh` 用 pip 安装依赖（`vllm` 后端要下载数 GB 的包），Framework 从 Hugging Face Hub 下载模型（默认模型约 1 GB）。
 
+原生 llama.cpp / GGUF 可使用 `BACKEND=llama`；安装和参数见 [llama.cpp 后端](docs/spec/llama.md)。
+
 ## 模型配置模板
 
 `configs/` 保存可复制的配置，所有 `HF_TOKEN` 均为空。运行时仍读取项目根目录的 `.env`。

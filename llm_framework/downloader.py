@@ -204,7 +204,13 @@ def _download(cfg: Config, address: str, token, cache_dir: Path, timeout_s: floa
         cfg.model_id, files_metadata=True, timeout=timeout_s, token=token)
     revision = info.sha
     sizes = {sibling.rfilename: sibling.size for sibling in info.siblings or []}
-    files = select_download_set(list(sizes))
+    from llm_framework.registry import DEFAULT_REGISTRY
+    from llm_framework.backends.base import split_backend_args
+
+    adapter = DEFAULT_REGISTRY.get(cfg.backend) if cfg.backend in DEFAULT_REGISTRY.names() else None
+    selector = getattr(adapter, "select_download_set", None)
+    files = (selector(list(sizes), split_backend_args(cfg.backend_args))
+             if selector else select_download_set(list(sizes)))
     snapshot_dir = _repo_dir(cache_dir, cfg.model_id) / "snapshots" / revision
 
     # 2.2：已在该版本 snapshot 中的文件不下载，也不发请求。
