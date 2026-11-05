@@ -1,0 +1,28 @@
+{
+  "model": "Sohailhosseini/Qwen3.8-9B-Distill-FP8",
+  "thinking": false,
+  "note": "Run 0 may include warmup; no engine comparison performed.",
+  "results": [
+    {
+      "run": 0,
+      "ttft_s": 0.14,
+      "completion_tokens": 128,
+      "decode_tokens_per_s": 79.22,
+      "elapsed_s": 1.7448
+    },
+    {
+      "run": 1,
+      "ttft_s": 0.0599,
+      "completion_tokens": 128,
+      "decode_tokens_per_s": 79.92,
+      "elapsed_s": 1.6503
+    },
+    {
+      "run": 2,
+      "ttft_s": 0.0504,
+      "completion_tokens": 128,
+      "decode_tokens_per_s": 80.07,
+      "elapsed_s": 1.6372
+    }
+  ]
+}

@@ -41,6 +41,11 @@ def main():
     assert engine.compilation_config.cudagraph_capture_sizes == [1, 2]
     assert engine.compilation_config.max_cudagraph_capture_size == 2
     assert engine.enforce_eager is False
+    assert engine.language_model_only
+    assert engine.performance_mode == 'interactivity'
+    assert engine.override_generation_config == {
+        'temperature': 0.6, 'top_p': 0.95, 'top_k': 20,
+        'min_p': 0.0, 'presence_penalty': 0.0, 'repetition_penalty': 1.0}
     assert cli.enable_auto_tool_choice and cli.tool_call_parser == 'qwen3_coder'
     assert cli.reasoning_parser == 'qwen3'
     # Exercise the failing vLLM path with a fake allocator: validate its block
