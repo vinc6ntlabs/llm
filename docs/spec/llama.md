@@ -25,7 +25,7 @@ BACKEND=llama
 BACKEND_ARGS=--model Model-Q4_K_M.gguf --ctx-size 32768 --n-gpu-layers 99 --parallel 1 --jinja
 ```
 
-Keep these values in the root `.env`, then run `./start.sh`. Keep HF_TOKEN private. The root `.env` remains unchanged by this feature.
+Keep these values in the root `.env`, then run `./start.sh`. Keep HF_TOKEN private. The installation and preparation scripts do not edit the root `.env`; it selects the active runtime.
 
 The downloader selects just the specified GGUF. It automatically includes all shards of a split GGUF and starts from the first shard. With exactly one language-model GGUF in the repository, `--model` can be omitted. Multiple quantizations require explicit selection. The model downloader does not fetch external vision projectors. To retain image/video input, cache a matching projector and pass its local path with `--mmproj`. The native server offloads the projector to the GPU by default. Video decoding also requires ffmpeg and ffprobe in PATH.
 

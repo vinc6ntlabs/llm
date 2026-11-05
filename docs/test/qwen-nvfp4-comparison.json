@@ -1,0 +1,66 @@
+[
+  {
+    "label": "ctx8192",
+    "args": "--model Qwen3.8-9B-NVFP4.gguf -ngl 99 -c 8192 -np 1 --jinja --mmproj .venv/.llm-framework/models/Qwen3.8-9B-Distill-mmproj-F16.gguf --temp 0.6 --top-p 0.95 --top-k 20 --repeat-penalty 1.0",
+    "result": {
+      "model": "DNR-AI/Qwen3.8-9B-Distill-NVFP4-GGUF",
+      "thinking": false,
+      "note": "Run 0 may include warmup; no engine comparison performed.",
+      "results": [
+        {
+          "run": 0,
+          "ttft_s": 0.1128,
+          "completion_tokens": 128,
+          "decode_tokens_per_s": 120.17,
+          "elapsed_s": 1.1696
+        },
+        {
+          "run": 1,
+          "ttft_s": 0.1279,
+          "completion_tokens": 128,
+          "decode_tokens_per_s": 122.92,
+          "elapsed_s": 1.1611
+        },
+        {
+          "run": 2,
+          "ttft_s": 0.1303,
+          "completion_tokens": 128,
+          "decode_tokens_per_s": 122.09,
+          "elapsed_s": 1.1706
+        }
+      ]
+    }
+  },
+  {
+    "label": "threads1",
+    "args": "--model Qwen3.8-9B-NVFP4.gguf -ngl 99 -c 32768 -np 1 --jinja --mmproj .venv/.llm-framework/models/Qwen3.8-9B-Distill-mmproj-F16.gguf --temp 0.6 --top-p 0.95 --top-k 20 --repeat-penalty 1.0 --threads 1",
+    "result": {
+      "model": "DNR-AI/Qwen3.8-9B-Distill-NVFP4-GGUF",
+      "thinking": false,
+      "note": "Run 0 may include warmup; no engine comparison performed.",
+      "results": [
+        {
+          "run": 0,
+          "ttft_s": 0.1129,
+          "completion_tokens": 128,
+          "decode_tokens_per_s": 120.74,
+          "elapsed_s": 1.1649
+        },
+        {
+          "run": 1,
+          "ttft_s": 0.1405,
+          "completion_tokens": 128,
+          "decode_tokens_per_s": 121.11,
+          "elapsed_s": 1.1894
+        },
+        {
+          "run": 2,
+          "ttft_s": 0.1286,
+          "completion_tokens": 128,
+          "decode_tokens_per_s": 121.73,
+          "elapsed_s": 1.172
+        }
+      ]
+    }
+  }
+]

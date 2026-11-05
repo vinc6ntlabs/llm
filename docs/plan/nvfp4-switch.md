@@ -32,3 +32,13 @@ The user was asked asynchronously whether to continue full downloading/testing (
 4. Update Pi registration/default to the matching llama provider/model ID, preserving old entries and credentials and keeping text/image inputs.
 5. Run reproducible benchmark and bounded text stability probes. Existing stress_local.py currently hardcodes the old model via its helper and needs adapting to discovery; do not send old-model requests to the new server.
 6. Record measured results, verify/commit final changes, and report service state explicitly.
+
+## Preparation checkpoint update
+
+FFmpeg and ffprobe are both installed and execute successfully (7.0.2-static). The new llama-cpp model is registered in Pi with text/image input; its default still selects FP8. Runtime/BLAS linkage is verified against .venv CUDA 13. Downloads remain active (weights above 3 GB, projector around 0.3 GB), with no service interruption. Projector range helper: .venv/.llm-framework/download_projector_ranges.py; both range helpers verify whole-file SHA256 before installing snapshots.
+
+## Complete
+
+Both snapshots and their full SHA256 values are verified. Native runtime is active; model props reports NVFP4 with vision/video enabled and one 32K slot. Pi default is updated. The active private .env was changed while preserving credentials and connection settings. Median short decode is 121.88 tokens/s versus the prior 79.92, a 52.5% increase. Context 8192 and one-thread probes did not improve it; retain 32K/default threads. The final restored service passed the 31K, paired-request and thinking stability probes. Full default regression: 211 passed, 2 deselected.
+
+Final framework PID 3514842, native PID 3514907, port 8000. Old FP8 and temporary trial services are stopped. Full result and tradeoffs: docs/test/qwen-nvfp4-runtime.md. This install/download investigation exceeded the AGENTS.md per-task token budget; work was checkpointed in stage commits rather than hiding the overrun.

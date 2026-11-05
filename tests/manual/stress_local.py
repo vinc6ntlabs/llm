@@ -27,7 +27,8 @@ def main():
     deadline = time.monotonic()+180
     while True:
         try:
-            tuning.CLIENT.open('http://127.0.0.1:8000/v1/models', timeout=2).close()
+            with tuning.CLIENT.open('http://127.0.0.1:8000/v1/models', timeout=2) as response:
+                tuning.MODEL = json.load(response)['data'][0]['id']
             break
         except OSError:
             if time.monotonic() >= deadline:
@@ -42,7 +43,7 @@ def main():
             results.append({'wave': wave, 'requests': rows})
             print(f'PASS wave={wave}', flush=True)
     results.append({'thinking_enabled': measured(200, 10, 128, True)})
-    report = {'elapsed_s': time.monotonic()-start, 'all_requests_succeeded': True,
+    report = {'model': tuning.MODEL, 'elapsed_s': time.monotonic()-start, 'all_requests_succeeded': True,
               'vision_accuracy_tested': False, 'results': results}
     target = Path(sys.argv[1])
     target.write_text(json.dumps(report, indent=2)+'\n')

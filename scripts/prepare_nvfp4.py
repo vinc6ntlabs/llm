@@ -22,7 +22,8 @@ def main():
     cfg = load_config(ROOT/'.env', {})
     values = dict(cfg.values, MODEL_ID=MODEL, BACKEND='llama', BACKEND_ARGS='--model '+FILENAME)
     snapshot = ensure_model(resolve(values, {}))
-    digest = hashlib.file_digest((snapshot/FILENAME).open('rb'), 'sha256').hexdigest()
+    with (snapshot/FILENAME).open('rb') as source:
+        digest = hashlib.file_digest(source, 'sha256').hexdigest()
     assert digest == 'd5a4bd9f9434d368a5d538d6d3b2c223ccee3ab74f9640e98af7c1efe7fce807'
     from huggingface_hub import hf_hub_download
     projector = hf_hub_download(PROJECTOR_REPO, PROJECTOR_FILE,

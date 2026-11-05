@@ -28,6 +28,8 @@ cp configs/.env.qwen3.8-9b-distill-fp8 .env
 保留视觉编码器、图片和视频处理能力，使用 interactivity 模式及 Qwen 编程采样参数。保留推理和工具调用解析器。性能实测与稳定性记录见 [多模态调优报告](docs/test/qwen-multimodal-tuning.md)。
 其他模型配置和 `.bak` 文件保留为历史参考，须按硬件条件选择。
 
+NVFP4 可使用 `configs/.env.qwen3.8-9b-nvfp4-llama`，须先按 [llama.cpp 安装步骤](docs/spec/llama.md)准备原生程序、权重和视觉投影。该配置保留图片和视频能力；本机实测生成约 122 tokens/s。[完整实测与限制](docs/test/qwen-nvfp4-runtime.md)。
+
 ## 第一次使用
 
 1. 在项目根目录运行 `cp configs/.env.example .env`，把 `configs/.env.example` 拷贝为 `.env`。

@@ -1,0 +1,28 @@
+{
+  "model": "DNR-AI/Qwen3.8-9B-Distill-NVFP4-GGUF",
+  "thinking": false,
+  "note": "Run 0 may include warmup; no engine comparison performed.",
+  "results": [
+    {
+      "run": 0,
+      "ttft_s": 0.2589,
+      "completion_tokens": 128,
+      "decode_tokens_per_s": 120.62,
+      "elapsed_s": 1.3126
+    },
+    {
+      "run": 1,
+      "ttft_s": 0.1391,
+      "completion_tokens": 128,
+      "decode_tokens_per_s": 122.3,
+      "elapsed_s": 1.1776
+    },
+    {
+      "run": 2,
+      "ttft_s": 0.1453,
+      "completion_tokens": 128,
+      "decode_tokens_per_s": 121.88,
+      "elapsed_s": 1.1874
+    }
+  ]
+}
