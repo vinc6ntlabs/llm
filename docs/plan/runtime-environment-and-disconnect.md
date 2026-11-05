@@ -42,3 +42,17 @@ requires torch 2.13.0, torchaudio 2.11.0, and torchvision 0.28.0; installed vers
 are 2.15.0, 2.11.1, and 0.29.2. These conflicts can cause binary extension loading
 failures. No dependencies were upgraded or downgraded, and the optional extension
 was not disabled to hide the warning. Package repair remains open.
+
+## Verification correction
+
+The first full local suite had 197 passed and one failure: the two new test
+functions lacked the acceptance-criteria prefix required by test_meta.py.
+The docstrings now name the relevant existing criteria. The metadata test
+passes. The full suite will be rerun after dependency repair.
+
+## Stage 3: dependency repair (in progress)
+
+The user explicitly requested that the dependency conflicts also be repaired.
+A pip dry run successfully resolves vLLM 0.32.0 with torch 2.13.0,
+torchaudio 2.11.0, torchvision 0.28.0, and CUDA 13.0 runtime dependencies.
+The project CUDA compiler must be kept on the same toolkit minor version.

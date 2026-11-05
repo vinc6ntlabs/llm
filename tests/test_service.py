@@ -465,7 +465,7 @@ def test_bind_fails_when_kernel_has_no_ipv6(monkeypatch, host):
 @pytest.mark.parametrize("error", [BrokenPipeError, ConnectionResetError, ValueError])
 @pytest.mark.parametrize("phase", ["headers", "body"])
 def test_disconnected_client_does_not_break_service(monkeypatch, capsys, error, phase):
-    """A cancelled client request must not produce a server traceback.
+    """验证 4.3：A cancelled client request must not produce a server traceback.
 
     Inject the socket write failure to avoid timing-dependent TCP disconnects.
     Unrelated exceptions must still be reported. Later requests must succeed.

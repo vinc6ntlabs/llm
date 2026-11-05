@@ -554,7 +554,7 @@ def test_exit_code_is_framework_exit_code(start):
 
 @pytest.mark.parametrize("toolkit", ["complete", "missing", "incomplete"])
 def test_project_runtime_environment_reaches_backend(project, toolkit):
-    """Child tools must use the project environment, not an old system nvcc.
+    """验证 5.2、5.5、5.6：Child tools must use the project environment, not an old system nvcc.
 
     Without a complete project toolkit, keep the caller's CUDA settings.
     Check both dependency installation and reuse without a GPU or network.
