@@ -82,3 +82,16 @@ actual FlashInfer sampling kernel. It passes with torch 2.13.0+cu130, runtime
 CUDA 13.0, and nvcc 13.0. The DeepGEMM undefined-symbol warning is resolved;
 no warning filter or optional-backend disable flag was used. This verification
 does not start a model service.
+
+## Final verification: complete
+
+After all planned changes, the full local suite passes: 199 passed, 2 deselected
+in 56.13 s. The two deselected tests require real network/model integration and
+are excluded by the repository's default pytest configuration. No tests failed
+or were skipped. The separate saved real-GPU runtime check passed as described
+above; a full GPT-OSS model/API startup was not repeated.
+
+Final pip check: No broken requirements found. bash -n start.sh and git diff
+--check pass. Port 8000 is free and VRAM is back to 180 MiB. No resident service
+was started. The user's .env and unrelated worktree changes were not modified.
+The earlier missing test-criteria failure and dependency conflicts are closed.
