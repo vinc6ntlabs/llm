@@ -291,7 +291,7 @@ def test_unknown_backend_lists_registered_names(start_framework, hub):
     用户拼错 BACKEND 时，名称列表告诉他可以填什么；在下载之前失败，不浪费下载时间和流量。
     """
     _assert_failed_before_download(start_framework(BACKEND="vLLM"), hub, "vLLM",
-                                   "fake, fake-alt, transformers, vllm")
+                                   "fake, fake-alt, llama, transformers, vllm")
 
 
 def test_unsplittable_backend_args_exits_before_download(start_framework, hub):
