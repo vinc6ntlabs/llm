@@ -24,7 +24,7 @@ cp configs/.env.qwen3.8-9b-distill-fp8 .env
 ```
 
 该 FP8 模板按[作者的启动示例](https://huggingface.co/Sohailhosseini/Qwen3.8-9B-Distill-FP8#usage)设置 32768 上下文。
-显存比例 0.92 对齐当前 vLLM 默认值，覆盖框架的 0.7；并发、批次和编译参数由 vLLM 自动选择。
+显存比例 0.92 对齐当前 vLLM 默认值，覆盖框架的 0.7；16GB 显卡配置限制并发为 2、预填充批次为 1024，CUDA Graph 捕获规模为 1、2，避免默认大批次预热耗尽显存。
 额外保留 Qwen 推理和工具调用解析器，供 Pi 使用。此配置尚未验证实际模型加载或显存占用。
 其他模型配置和 `.bak` 文件保留为历史参考，须按硬件条件选择。
 
