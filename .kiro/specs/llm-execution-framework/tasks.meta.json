@@ -239,6 +239,11 @@
         "executionId": "9435763f-c6af-40f2-b234-759dd32868b0",
         "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
         "timestamp": 1793547587371
+      },
+      {
+        "executionId": "9435763f-c6af-40f2-b234-759dd32868b0",
+        "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
+        "timestamp": 1793548790575
       }
     ],
     "24.3 第 2 项：`hf_xet` 传输层出错时的异常类型和分类": [
@@ -246,6 +251,11 @@
         "executionId": "01cc3c44-290b-4be5-9464-5cb6472b8c31",
         "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
         "timestamp": 1793529678878
+      },
+      {
+        "executionId": "9435763f-c6af-40f2-b234-759dd32868b0",
+        "chatSessionId": "sess_568f83cc-da52-4703-b7b6-b77be40fc651",
+        "timestamp": 1793548800549
       }
     ],
     "24.4 第 1 项：Backend 运行期间访问的网络地址": [

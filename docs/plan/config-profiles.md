@@ -19,3 +19,11 @@
 ## Scope
 
 Unrelated task tracking, .gitignore edits and existing manual fault scripts are excluded from this commit.
+
+## Follow-up: remaining staged files
+
+- Commit the existing local CONNECT fault proxy and Xet download diagnostics separately from model configuration.
+- Fix the diagnostic script to read `configs/.env.example` after the template move.
+- Record `.agents/` as ignored. Include existing task execution metadata and the dual-stack completion marker, which agrees with `docs/test/verification-report.md`.
+- Verification: both Python scripts compile; proxy reset/stall self-tests pass; diagnostic `--help`, template loading and task metadata JSON parsing pass; diff whitespace checks pass.
+- No external Xet download test or model server was run for this follow-up. The local self-test uses temporary loopback listeners and exits when complete.

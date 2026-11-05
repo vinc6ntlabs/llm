@@ -646,7 +646,7 @@
     - _Requirements: 7.2, 7.3, 7.10, 7.11, 7.12_
     - 设计：未核实的内容（公用规则、公用 docker 设置、第 6 项）；Testing Strategy「条件检查脚本」
 
-  - [-] 24.2 第 3 项：`::` 双栈的 A 至 D 四种情况
+  - [x] 24.2 第 3 项：`::` 双栈的 A 至 D 四种情况
     - 前提：任务 23.3 的修复已提交（任务 23.6）；`ubuntu:24.04` 镜像存在（任务 24.1）。不使用 GPU。
     - 创建空文件 `tests/manual/__init__.py`（design.md：使第 4 项的 pytest 插件可以用模块名加载）和 `tests/manual/verify_dual_stack.py`。脚本在宿主机上于临时目录中准备 A、C 的 seccomp 配置和 B 的 LD_PRELOAD 库（用 gcc 编译），然后启动容器；在容器内用 `--inner <情况>` 运行自己，按 design.md 运行真实的 Framework 进程（`tests/support/run_framework.py`，Fake_Backend），输出退出码、输出、是否 Ready，以及经 `127.0.0.1:<PORT>` 和 `[::1]:<PORT>` 的连接结果。
     - 运行 design.md 表中的每种情况和每个 `HOST`：A 用 `::`；B 用 `::`；C 用 `::` 和 `::1`；D 用 `::1` 和 `::`。把实际结果与预期逐项对照写进报告第 3 项，并写明 design.md 列出的 3 种本机不能验证的情况。
