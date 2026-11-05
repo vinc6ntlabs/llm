@@ -10,6 +10,7 @@ import http.client
 import json
 import os
 import socket
+import socketserver
 from contextlib import contextmanager
 
 import openai
@@ -459,3 +460,35 @@ def test_bind_fails_when_kernel_has_no_ipv6(monkeypatch, host):
     with pytest.raises(ServiceBindError) as info:
         Service(host, port, MODEL_ID)
     _assert_bind_error(info, host, port, "Address family not supported by protocol")
+
+
+@pytest.mark.parametrize("error", [BrokenPipeError, ConnectionResetError, ValueError])
+@pytest.mark.parametrize("phase", ["headers", "body"])
+def test_disconnected_client_does_not_break_service(monkeypatch, capsys, error, phase):
+    """A cancelled client request must not produce a server traceback.
+
+    Inject the socket write failure to avoid timing-dependent TCP disconnects.
+    Unrelated exceptions must still be reported. Later requests must succeed.
+    """
+    original_write = socketserver._SocketWriter.write
+    failed = []
+
+    def write(writer, data):
+        target = b"HTTP/1.1" if phase == "headers" else b'{"object"'
+        if not failed and data.startswith(target):
+            failed.append(True)
+            raise error("test client disconnected")
+        return original_write(writer, data)
+
+    with running_service(1) as port:
+        with monkeypatch.context() as patch:
+            patch.setattr(socketserver._SocketWriter, "write", write)
+            with pytest.raises((OSError, http.client.HTTPException)):
+                _request(port, "GET", "/v1/models")
+        assert failed
+        assert _request(port, "GET", "/v1/models")[0] == 200
+    stderr = capsys.readouterr().err
+    if error is ValueError:
+        assert "ValueError: test client disconnected" in stderr
+    else:
+        assert "Traceback" not in stderr

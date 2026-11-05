@@ -166,6 +166,13 @@ def _handler_class(service: Service):
         # HTTP/1.1：BaseHTTPRequestHandler 会自动回应 "Expect: 100-continue"。
         protocol_version = "HTTP/1.1"
 
+        def handle(self):
+            try:
+                super().handle()
+            except (BrokenPipeError, ConnectionResetError):
+                # 客户端取消请求：停止读写此连接，不作为服务错误输出 traceback。
+                self.close_connection = True
+
         def log_message(self, format, *args):
             # Framework 自身的消息都以 [llm-framework] 开头；不输出逐个请求的访问日志。
             pass

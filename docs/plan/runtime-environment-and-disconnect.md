@@ -24,3 +24,21 @@ missing, and incomplete CUDA toolkits. It checks the environment passed through
 backend_env and Python command lookup. Before the fix all three cases failed;
 after the fix all 21 start script tests pass (17.10 s). bash -n and git diff
 --check pass. No real model service was launched or stopped.
+
+## Stage 2: complete
+
+The attached log reaches Ready before a GET response raises BrokenPipeError.
+Handler.handle now catches only BrokenPipeError and ConnectionResetError and
+closes that client connection. This also covers response headers, JSON error
+responses, and connection reads. Other exceptions retain the server's traceback.
+Six saved tests inject failures during headers and body writes and verify that
+later requests still succeed. Before the fix four disconnect cases failed; the
+two unrelated-error cases passed. After the fix all 48 service tests pass
+(4.71 s). No model service was restarted.
+
+The separate optional DeepGEMM loading warning is not fixed by this HTTP change.
+Read-only pip check reports three existing dependency conflicts: vLLM 0.32.0
+requires torch 2.13.0, torchaudio 2.11.0, and torchvision 0.28.0; installed versions
+are 2.15.0, 2.11.1, and 0.29.2. These conflicts can cause binary extension loading
+failures. No dependencies were upgraded or downgraded, and the optional extension
+was not disabled to hide the warning. Package repair remains open.
