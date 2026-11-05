@@ -79,6 +79,12 @@ vLLM 的依赖声明固定安装配套的 CUDA 13.0 编译器、CRT 和 NVVM。
 
 Framework 启动后先在终端输出全部配置项的生效值（每行一个 `KEY=VALUE`），然后才下载模型。
 
+### DFlash 推测解码
+
+vLLM 后端可通过 `BACKEND_ARGS` 中的 `--speculative-config` 启用 DFlash。
+需要先下载与目标模型匹配的草稿权重，并为草稿预留显存。
+GPT-OSS-20B 的参数、离线缓存准备和验证命令见 [DFlash 使用说明](docs/spec/dflash.md)。
+
 ## 调用示例
 
 下面的示例使用 `.env.example` 中的值：API_Base_URL 为 `http://127.0.0.1:8000/v1`，模型名称为 `Qwen/Qwen2.5-0.5B-Instruct`。如果你改了 `HOST`、`PORT` 或 `MODEL_ID`，请把示例中的地址和模型名称换成 Framework 在终端输出的 API_Base_URL 和模型名称（Ready 行中的值）。

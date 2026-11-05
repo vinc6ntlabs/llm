@@ -181,3 +181,22 @@ def test_vllm_non_memory_utilization_args_keep_default_first(value):
     split = split_backend_args(value)
     argv = _argv(VllmAdapter(), split)
     assert argv[3:] == [GMU, "0.7"] + split + VLLM_TAIL
+
+
+def test_dflash_json_survives_env_and_backend_argument_parsing():
+    """验证 3.5、3.6：DFlash JSON must reach vLLM as one argument.
+
+    Splitting JSON or a draft path containing spaces prevents the engine from
+    loading the intended draft model and enabling speculative decoding.
+    """
+    import json
+    from llm_framework.config import parse_env_text
+
+    config = {"method": "dflash", "model": "/cache/draft model",
+              "num_speculative_tokens": 7, "attention_backend": "TRITON_ATTN"}
+    value = "--speculative-config " + shlex.quote(json.dumps(config))
+    values = parse_env_text("BACKEND_ARGS=" + value)
+    argv = _argv(VllmAdapter(), split_backend_args(values["BACKEND_ARGS"]))
+    position = argv.index("--speculative-config")
+    assert json.loads(argv[position + 1]) == config
+    assert argv[position + 2:] == VLLM_TAIL
