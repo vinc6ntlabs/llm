@@ -12,9 +12,23 @@
 - `transformers` 后端可以在没有 NVIDIA GPU 的机器上用 CPU 运行。
 - 第一次运行时要能访问网络：`start.sh` 用 pip 安装依赖（`vllm` 后端要下载数 GB 的包），Framework 从 Hugging Face Hub 下载模型（默认模型约 1 GB）。
 
+## 模型配置模板
+
+`configs/` 保存可复制的配置，所有 `HF_TOKEN` 均为空。运行时仍读取项目根目录的 `.env`。
+切换模型前请备份当前 `.env`，再复制所需模板，例如：
+
+```bash
+cp configs/.env.qwen3.8-9b-distill-fp8 .env
+```
+
+该 FP8 模板按[作者的启动示例](https://huggingface.co/Sohailhosseini/Qwen3.8-9B-Distill-FP8#usage)设置 32768 上下文。
+显存比例 0.92 对齐当前 vLLM 默认值，覆盖框架的 0.7；并发、批次和编译参数由 vLLM 自动选择。
+额外保留 Qwen 推理和工具调用解析器，供 Pi 使用。此配置尚未验证实际模型加载或显存占用。
+其他模型配置和 `.bak` 文件保留为历史参考，须按硬件条件选择。
+
 ## 第一次使用
 
-1. 在项目根目录运行 `cp .env.example .env`，把 `.env.example` 拷贝为 `.env`。
+1. 在项目根目录运行 `cp configs/.env.example .env`，把 `configs/.env.example` 拷贝为 `.env`。
 2. 编辑 `.env`。没有 NVIDIA GPU 时，把 `BACKEND` 改为 `transformers`。`MODEL_ID` 指定的模型需要申请访问权限时，填写 `HF_TOKEN`。全部配置项见下面的"配置项"。
 3. 在项目根目录运行 `./start.sh`。Backend 进入 Ready 状态（已加载模型，可以处理请求）时，终端输出 API_Base_URL 和模型名称，例如：
 
@@ -87,7 +101,7 @@ GPT-OSS-20B 的参数、离线缓存准备和验证命令见 [DFlash 使用说�
 
 ## 调用示例
 
-下面的示例使用 `.env.example` 中的值：API_Base_URL 为 `http://127.0.0.1:8000/v1`，模型名称为 `Qwen/Qwen2.5-0.5B-Instruct`。如果你改了 `HOST`、`PORT` 或 `MODEL_ID`，请把示例中的地址和模型名称换成 Framework 在终端输出的 API_Base_URL 和模型名称（Ready 行中的值）。
+下面的示例使用 `configs/.env.example` 中的值：API_Base_URL 为 `http://127.0.0.1:8000/v1`，模型名称为 `Qwen/Qwen2.5-0.5B-Instruct`。如果你改了 `HOST`、`PORT` 或 `MODEL_ID`，请把示例中的地址和模型名称换成 Framework 在终端输出的 API_Base_URL 和模型名称（Ready 行中的值）。
 
 用 `curl` 调用：
 
@@ -187,12 +201,12 @@ pytest -m integration
 
 ```text
 [start.sh] 第 1 步：检查 Env_File
-[start.sh] 第 1 步（检查 Env_File）失败：没有找到 .env。请在项目根目录运行 cp .env.example .env，编辑 .env 后重新运行 ./start.sh。
+[start.sh] 第 1 步（检查 Env_File）失败：没有找到 .env。请在项目根目录运行 cp configs/.env.example .env，编辑 .env 后重新运行 ./start.sh。
 ```
 
 处理步骤：
 
-1. 在项目根目录运行 `cp .env.example .env`。
+1. 在项目根目录运行 `cp configs/.env.example .env`。
 2. 编辑 `.env`。
 3. 重新运行 `./start.sh`。
 
@@ -258,7 +272,7 @@ torch.OutOfMemoryError: CUDA out of memory. <...>
 ## 安全与局域网访问
 
 - Service 没有身份认证。任何能连接到 Service 的程序都可以调用它。
-- `HOST` 为 `127.0.0.1` 或 `::1` 时，只有本机可以访问 Service。`.env.example` 的默认值是 `127.0.0.1`。
+- `HOST` 为 `127.0.0.1` 或 `::1` 时，只有本机可以访问 Service。`configs/.env.example` 的默认值是 `127.0.0.1`。
 - `HOST` 设为 `0.0.0.0` 后，任何能通过 IPv4 网络连接到本机 `PORT` 端口的机器都可以不经认证调用 Service。
 - `HOST` 设为 `::` 后，任何能通过 IPv4 或 IPv6 网络连接到本机 `PORT` 端口的机器都可以不经认证调用 Service。
 - 只在你信任的网络中把 `HOST` 设为 `0.0.0.0` 或 `::`。

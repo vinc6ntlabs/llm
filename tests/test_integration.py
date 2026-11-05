@@ -28,7 +28,7 @@ from tests.conftest import ORIGINAL_ENVIRON, PROJECT_ROOT
 
 pytestmark = pytest.mark.integration
 
-ENV_EXAMPLE = PROJECT_ROOT / ".env.example"
+ENV_EXAMPLE = PROJECT_ROOT / "configs/.env.example"
 README = PROJECT_ROOT / "README.md"
 # 7.9：从启动 start.sh 到完成检查的时限。
 RUN_LIMIT_S = 1800.0
@@ -80,7 +80,7 @@ def _env_example_value(key: str) -> str:
     for line in ENV_EXAMPLE.read_text(encoding="utf-8").split("\n"):
         if line.startswith(key + "="):
             return line.split("=", 1)[1]
-    raise AssertionError(f".env.example 中没有 {key}")
+    raise AssertionError(f"configs/.env.example 中没有 {key}")
 
 
 def _readme_examples() -> tuple[str, str]:
@@ -122,7 +122,7 @@ def test_default_model_requirements():
     """验证 1.5：Env_Example 中 MODEL_ID 指定的模型可以匿名下载（不是受限模型，也不是私有模型），
     HF_Hub 显示的参数量不超过 1,000,000,000。
 
-    用户复制 `.env.example` 后不填写 HF_TOKEN 就运行 `./start.sh`。默认模型需要申请访问权限时，
+    用户复制 `configs/.env.example` 后不填写 HF_TOKEN 就运行 `./start.sh`。默认模型需要申请访问权限时，
     第一次使用就会以 401 或 403 失败；参数量太大时，16 GB 显存的机器无法用 vllm 启动它。
     1.5 的第三个条件（两个 Backend 都返回非空回复）由 test_both_backends 检查。
 

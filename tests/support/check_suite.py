@@ -17,7 +17,7 @@
 - (g) 7.10 列出的 8 个代理变量都指向一个已关闭的本机端口（本脚本绑定这个端口，但不调用 `listen()`）。
 
 检查：(a) 至 (e) 和 (g) 退出码为 0、跳过数为 0（7.2），每次少于 60 秒（7.3；(e) 包括启动容器的时间），
-每个测试的结果相同（7.10）；`.env`、`.env.example` 和哨兵文件不变（7.11）；每次 pytest 退出后
+每个测试的结果相同（7.10）；`.env`、`configs/.env.example` 和哨兵文件不变（7.11）；每次 pytest 退出后
 （包括 (f)）本脚本没有存活的后代进程（7.12）；(e) 使用 docker 时，容器中的进程不是本脚本的后代，
 所以另外检查 `docker run` 返回后 `docker ps -aq --filter name=<容器名>` 为空（7.12）；
 `.venv-test` 中找不到 `vllm` 和 `transformers`（7.2）。
@@ -181,7 +181,7 @@ def _docker(*args: str, check: bool = False) -> subprocess.CompletedProcess:
 def run_pytest(run: Run, copy: Path, work: Path, env: dict[str, str],
                wrapper: tuple[str, ...] = (), container: str | None = None) -> None:
     """container 是 wrapper 中 `docker run` 的容器名（不使用 docker 时为 None）。"""
-    protected = [copy / ".env", copy / ".env.example"]
+    protected = [copy / ".env", copy / "configs/.env.example"]
     hf_home = Path(env["HF_HOME"]) if env.get("HF_HOME") else None
     watched = protected + ([hf_home] if hf_home else [])
     before = [_tree_state(path) for path in watched]
@@ -285,7 +285,7 @@ def _backend_packages_absent() -> tuple[bool, str]:
 
 def main() -> int:
     set_child_subreaper()
-    root_files = [ROOT / ".env", ROOT / ".env.example"]
+    root_files = [ROOT / ".env", ROOT / "configs/.env.example"]
     root_before = [_tree_state(path) for path in root_files]
     work = Path(tempfile.mkdtemp(prefix="llm-framework-check-suite-"))
     runs: list[Run] = []
@@ -412,7 +412,7 @@ def report(runs: list[Run], root_unchanged: bool) -> int:
                               if reference.get(k) != run.outcomes.get(k))
                 problems.append(f"与 (a) 结果不同的测试（7.10）：{diff}")
         if not run.files_unchanged:
-            problems.append(".env、.env.example 或哨兵文件被改变（7.11）")
+            problems.append(".env、configs/.env.example 或哨兵文件被改变（7.11）")
         if run.leftover:
             problems.append(f"pytest 退出后仍有后代进程：{sorted(run.leftover)}（7.12）")
         if run.leftover_containers:
@@ -425,9 +425,9 @@ def report(runs: list[Run], root_unchanged: bool) -> int:
     print(f".venv-test 中没有 vllm 和 transformers（7.2）：{'是' if absent else '否：' + found}")
     if not absent:
         failures.append(f".venv-test 中能找到：{found}（7.2）")
-    print(f"项目根目录的 .env、.env.example 不变（7.11）：{'是' if root_unchanged else '否'}")
+    print(f"项目根目录的 .env、configs/.env.example 不变（7.11）：{'是' if root_unchanged else '否'}")
     if not root_unchanged:
-        failures.append("项目根目录的 .env 或 .env.example 被改变（7.11）")
+        failures.append("项目根目录的 .env 或 configs/.env.example 被改变（7.11）")
     if failures:
         print("检查失败：")
         print("\n".join("  " + item for item in failures))

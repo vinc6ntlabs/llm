@@ -32,7 +32,7 @@ entry_set() {
 
 step 1 "检查 Env_File"
 if [ ! -f .env ]; then
-    fail "没有找到 .env。请在项目根目录运行 cp .env.example .env，编辑 .env 后重新运行 ./start.sh。"
+    fail "没有找到 .env。请在项目根目录运行 cp configs/.env.example .env，编辑 .env 后重新运行 ./start.sh。"
 fi
 
 step 2 "检查 Python 版本"

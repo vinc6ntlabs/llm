@@ -49,7 +49,7 @@ os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
 # 净化之后的环境变量。child_env() 从它构造子进程的环境变量。
 SANITIZED_ENVIRON = dict(os.environ)
 
-PROTECTED_FILES = (PROJECT_ROOT / ".env", PROJECT_ROOT / ".env.example")
+PROTECTED_FILES = (PROJECT_ROOT / ".env", PROJECT_ROOT / "configs/.env.example")
 
 
 def free_port() -> int:

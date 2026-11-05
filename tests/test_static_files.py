@@ -8,10 +8,11 @@ import sys
 
 import pytest
 
-from llm_framework.config import CONFIG_KEYS
+from llm_framework.config import CONFIG_KEYS, load_config
+from llm_framework.backends.base import split_backend_args
 from tests.conftest import PROJECT_ROOT, child_env
 
-ENV_EXAMPLE = PROJECT_ROOT / ".env.example"
+ENV_EXAMPLE = PROJECT_ROOT / "configs/.env.example"
 README = PROJECT_ROOT / "README.md"
 _CHINESE = re.compile(r"[\u4e00-\u9fff]")
 # 只匹配顶格的代码块。列表项内缩进的代码块（例如 Ready 行的示例）不算调用示例。
@@ -81,15 +82,15 @@ def test_default_run_skips_integration(tmp_path):
 
 
 def test_env_example_exists():
-    """验证 1.1：项目根目录有 `.env.example`。
+    """验证 1.1：configs 目录有 `.env.example`。
 
-    用户第一次使用时运行 `cp .env.example .env`；没有这个文件，第一步就会失败。
+    用户第一次使用时运行 `cp configs/.env.example .env`；没有这个文件，第一步就会失败。
     """
     assert ENV_EXAMPLE.is_file()
 
 
 def test_env_example_lists_exactly_the_config_items():
-    """验证 1.2、1.16：`.env.example` 恰好有 8 个 Config_Item，每个写成一行 `KEY=VALUE`、
+    """验证 1.2、1.16：`configs/.env.example` 恰好有 8 个 Config_Item，每个写成一行 `KEY=VALUE`、
     只出现一次，名称和顺序与 Config_Loader 读取的 CONFIG_KEYS 相同。
 
     Config_Loader 只读取 Env_Example 列出的 Config_Item。两者不一致时，
@@ -160,12 +161,12 @@ def test_start_script_is_executable_in_git():
 
 
 def test_gitignore_ignores_env_but_not_example():
-    """验证 1.7：git 忽略 `.env`，不忽略 `.env.example`。
+    """验证 1.7：git 忽略 `.env`，不忽略 `configs/.env.example`。
 
-    `.env` 保存 HF_TOKEN，提交到仓库会泄露 token；`.env.example` 必须提交，用户克隆后才能拷贝它。
+    `.env` 保存 HF_TOKEN，提交到仓库会泄露 token；`configs/.env.example` 必须提交，用户克隆后才能拷贝它。
     """
     assert _git_ignored(".env")
-    assert not _git_ignored(".env.example")
+    assert not _git_ignored("configs/.env.example")
 
 
 def _readme_text():
@@ -189,11 +190,11 @@ def _env_example_value(key):
     for _, item_key, line in _item_lines():
         if item_key == key:
             return line.split("=", 1)[1]
-    raise AssertionError(f".env.example 中没有 {key}")
+    raise AssertionError(f"configs/.env.example 中没有 {key}")
 
 
 def test_readme_first_use_steps_in_order():
-    """验证 6.3：「第一次使用」的编号列表按顺序写出 `cp .env.example .env`、编辑 `.env`、`./start.sh`。
+    """验证 6.3：「第一次使用」的编号列表按顺序写出 `cp configs/.env.example .env`、编辑 `.env`、`./start.sh`。
 
     第一次使用的人按列表一步一步操作。顺序错了（例如先运行 `./start.sh`），第 1 步检查就会失败；
     第 2 步要提醒没有 GPU 时改用 transformers、受限模型要填写 HF_TOKEN，否则用户在下载或启动时才看到错误。
@@ -207,7 +208,7 @@ def test_readme_first_use_steps_in_order():
             break  # 第一个编号列表到此结束
     assert [number for number, _ in items] == [1, 2, 3]
     first, second, third = (text for _, text in items)
-    assert "`cp .env.example .env`" in first
+    assert "`cp configs/.env.example .env`" in first
     assert "编辑 `.env`" in second
     assert "`BACKEND`" in second and "`transformers`" in second and "`HF_TOKEN`" in second
     assert "`./start.sh`" in third
@@ -234,7 +235,7 @@ def test_readme_explains_stop_output():
 
 
 def test_readme_call_examples_use_default_address_and_model():
-    """验证 6.5：`curl` 示例和 Python 示例都使用 `http://127.0.0.1:8000/v1` 和 `.env.example`
+    """验证 6.5：`curl` 示例和 Python 示例都使用 `http://127.0.0.1:8000/v1` 和 `configs/.env.example`
     中 MODEL_ID 的值，`pip install openai` 在 Python 示例之前。
 
     用户用默认配置启动后会直接复制这两个示例。地址或模型名称与默认配置不同时，请求会失败；
@@ -322,7 +323,7 @@ def test_readme_names_usage_stats_settings():
 
 
 def test_readme_mentions_every_config_item():
-    """验证 7.7：`.env.example` 中的每个 Config_Item 名称都原样（区分大小写）出现在 README 中。
+    """验证 7.7：`configs/.env.example` 中的每个 Config_Item 名称都原样（区分大小写）出现在 README 中。
 
     用户在 `.env` 中看到的每一项都要能在 README 中查到含义和默认值；
     增加或改名配置项时，这个测试提醒同时更新 README。
@@ -333,3 +334,13 @@ def test_readme_mentions_every_config_item():
     missing = [name for name in names
                if not re.search(rf"(?<![A-Za-z0-9_]){re.escape(name)}(?![A-Za-z0-9_])", text)]
     assert missing == []
+
+
+@pytest.mark.parametrize("path", sorted((PROJECT_ROOT / "configs").glob(".env*")),
+                         ids=lambda path: path.name)
+def test_config_profiles_have_no_token_and_valid_arguments(path):
+    """验证 1.7、1.8、3.10：共享配置不含令牌，且可读取并正确拆分后端参数。"""
+    cfg = load_config(path, {})
+    if cfg.hf_token:
+        raise AssertionError(f"{path.name} contains HF_TOKEN")
+    split_backend_args(cfg.backend_args)

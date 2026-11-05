@@ -20,10 +20,11 @@ TEST_SITE_PACKAGES = Path(sysconfig.get_paths()["purelib"])
 
 
 def make_project(directory: Path, env_text: str | None = "") -> Path:
-    """把 start.sh、.env.example、llm_framework/ 复制到 directory；env_text 不为 None 时写入 .env。"""
+    """把 start.sh、configs/.env.example、llm_framework/ 复制到 directory；env_text 不为 None 时写入 .env。"""
     directory.mkdir(parents=True, exist_ok=True)
     shutil.copy2(PROJECT_ROOT / "start.sh", directory / "start.sh")
-    shutil.copy2(PROJECT_ROOT / ".env.example", directory / ".env.example")
+    (directory / "configs").mkdir()
+    shutil.copy2(PROJECT_ROOT / "configs/.env.example", directory / "configs/.env.example")
     shutil.copytree(PROJECT_ROOT / "llm_framework", directory / "llm_framework",
                     ignore=shutil.ignore_patterns("__pycache__"))
     if env_text is not None:

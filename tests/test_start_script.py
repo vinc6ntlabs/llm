@@ -172,7 +172,7 @@ def _installed_fake_a(project: Project) -> Result:
 
 
 def test_missing_env_file_prints_cp_command(tmp_path, wheel_dir):
-    """验证 5.3、5.7：没有 `.env` 时以非零退出码结束，输出 `cp .env.example .env`，不执行第 (2) 步以后的步骤。
+    """验证 5.3、5.7：没有 `.env` 时以非零退出码结束，输出 `cp configs/.env.example .env`，不执行第 (2) 步以后的步骤。
 
     第一次使用的人最常见的错误就是忘了拷贝配置文件；直接给出要运行的命令，用户不用查文档。
     继续执行会在没有配置的情况下创建 venv 和安装依赖，浪费时间并给出更含糊的错误。
@@ -180,7 +180,7 @@ def test_missing_env_file_prints_cp_command(tmp_path, wheel_dir):
     root = make_project(tmp_path / "project", env_text=None)
     result = Project(root, wheel_dir, tmp_path).run()
     _failed_at(result, 1, "检查 Env_File")
-    assert "cp .env.example .env" in result.stderr
+    assert "cp configs/.env.example .env" in result.stderr
     assert not (root / ".venv").exists()
 
 
