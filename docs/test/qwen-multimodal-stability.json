@@ -1,0 +1,125 @@
+{
+  "elapsed_s": 34.946619778173044,
+  "all_requests_succeeded": true,
+  "vision_accuracy_tested": false,
+  "results": [
+    {
+      "near_context_limit": {
+        "ttft_s": 3.7947,
+        "prompt_tokens": 31028,
+        "completion_tokens": 128,
+        "decode_tps": 73.4
+      }
+    },
+    {
+      "wave": 0,
+      "requests": [
+        {
+          "ttft_s": 0.8311,
+          "prompt_tokens": 6026,
+          "completion_tokens": 256,
+          "decode_tps": 67.97
+        },
+        {
+          "ttft_s": 1.2263,
+          "prompt_tokens": 6026,
+          "completion_tokens": 256,
+          "decode_tps": 74.9
+        }
+      ]
+    },
+    {
+      "wave": 1,
+      "requests": [
+        {
+          "ttft_s": 1.1766,
+          "prompt_tokens": 6026,
+          "completion_tokens": 256,
+          "decode_tps": 74.85
+        },
+        {
+          "ttft_s": 0.7789,
+          "prompt_tokens": 6026,
+          "completion_tokens": 256,
+          "decode_tps": 67.93
+        }
+      ]
+    },
+    {
+      "wave": 2,
+      "requests": [
+        {
+          "ttft_s": 0.8467,
+          "prompt_tokens": 6026,
+          "completion_tokens": 256,
+          "decode_tps": 67.91
+        },
+        {
+          "ttft_s": 1.2483,
+          "prompt_tokens": 6026,
+          "completion_tokens": 256,
+          "decode_tps": 74.91
+        }
+      ]
+    },
+    {
+      "wave": 3,
+      "requests": [
+        {
+          "ttft_s": 1.2151,
+          "prompt_tokens": 6026,
+          "completion_tokens": 256,
+          "decode_tps": 74.93
+        },
+        {
+          "ttft_s": 0.8149,
+          "prompt_tokens": 6026,
+          "completion_tokens": 256,
+          "decode_tps": 67.92
+        }
+      ]
+    },
+    {
+      "wave": 4,
+      "requests": [
+        {
+          "ttft_s": 0.8292,
+          "prompt_tokens": 6026,
+          "completion_tokens": 256,
+          "decode_tps": 67.86
+        },
+        {
+          "ttft_s": 1.2286,
+          "prompt_tokens": 6026,
+          "completion_tokens": 256,
+          "decode_tps": 74.78
+        }
+      ]
+    },
+    {
+      "wave": 5,
+      "requests": [
+        {
+          "ttft_s": 1.237,
+          "prompt_tokens": 6027,
+          "completion_tokens": 256,
+          "decode_tps": 74.84
+        },
+        {
+          "ttft_s": 0.8338,
+          "prompt_tokens": 6027,
+          "completion_tokens": 256,
+          "decode_tps": 67.87
+        }
+      ]
+    },
+    {
+      "thinking_enabled": {
+        "ttft_s": 0.0453,
+        "prompt_tokens": 76,
+        "completion_tokens": 128,
+        "decode_tps": 80.06
+      }
+    }
+  ]
+}

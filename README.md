@@ -24,8 +24,8 @@ cp configs/.env.qwen3.8-9b-distill-fp8 .env
 ```
 
 该 FP8 模板按[作者的启动示例](https://huggingface.co/Sohailhosseini/Qwen3.8-9B-Distill-FP8#usage)设置 32768 上下文。
-显存比例 0.94 为 32K 的 KV 缓存增加预算，覆盖框架的 0.7；16GB 显卡配置限制并发为 2、预填充批次为 1024，CUDA Graph 捕获规模为 1、2，避免默认大批次预热耗尽显存。
-面向 Pi 文本编程：关闭视觉编码器，使用 interactivity 模式及 Qwen 编程采样参数；不支持图片输入。保留推理和工具调用解析器。原配置已实际启动；此轮性能参数需下次重启后测量。
+显存比例 0.94 为 32K 的 KV 缓存增加预算，覆盖框架的 0.7；16GB 显卡配置限制并发为 2、预填充批次为 2048，CUDA Graph 捕获规模为 1、2，避免默认大批次预热耗尽显存。
+保留视觉编码器、图片和视频处理能力，使用 interactivity 模式及 Qwen 编程采样参数。保留推理和工具调用解析器。性能实测与稳定性记录见 [多模态调优报告](docs/test/qwen-multimodal-tuning.md)。
 其他模型配置和 `.bak` 文件保留为历史参考，须按硬件条件选择。
 
 ## 第一次使用

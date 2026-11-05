@@ -1,0 +1,126 @@
+[
+  {
+    "prefill": 1024,
+    "args": "--max-model-len 32768 --gpu-memory-utilization 0.94 --reasoning-parser qwen3 --enable-auto-tool-choice --tool-call-parser qwen3_coder --max-num-seqs 2 --max-num-batched-tokens 1024 -cc.cudagraph_capture_sizes='[1,2]' -cc.max_cudagraph_capture_size=2 --performance-mode interactivity --override-generation-config '{\"temperature\":0.6,\"top_p\":0.95,\"top_k\":20,\"min_p\":0.0,\"presence_penalty\":0.0,\"repetition_penalty\":1.0}'",
+    "short": [
+      {
+        "ttft_s": 0.0517,
+        "prompt_tokens": 26,
+        "completion_tokens": 128,
+        "decode_tps": 78.59
+      },
+      {
+        "ttft_s": 0.0473,
+        "prompt_tokens": 26,
+        "completion_tokens": 128,
+        "decode_tps": 79.99
+      },
+      {
+        "ttft_s": 0.0455,
+        "prompt_tokens": 26,
+        "completion_tokens": 128,
+        "decode_tps": 80.27
+      }
+    ],
+    "long": [
+      {
+        "ttft_s": 2.815,
+        "prompt_tokens": 20026,
+        "completion_tokens": 128,
+        "decode_tps": 75.8
+      },
+      {
+        "ttft_s": 2.8389,
+        "prompt_tokens": 20026,
+        "completion_tokens": 128,
+        "decode_tps": 76.19
+      }
+    ],
+    "passed": false,
+    "error": "AssertionError: The build number is **2024.03.07** and the status is **stable**.",
+    "rate_stability_passed": true,
+    "scope_note": "Earlier passed/error fields included a screenshot-accuracy assertion. User subsequently excluded accuracy from this tuning task; text measurements remain valid."
+  },
+  {
+    "prefill": 2048,
+    "args": "--max-model-len 32768 --gpu-memory-utilization 0.94 --reasoning-parser qwen3 --enable-auto-tool-choice --tool-call-parser qwen3_coder --max-num-seqs 2 --max-num-batched-tokens 2048 -cc.cudagraph_capture_sizes='[1,2]' -cc.max_cudagraph_capture_size=2 --performance-mode interactivity --override-generation-config '{\"temperature\":0.6,\"top_p\":0.95,\"top_k\":20,\"min_p\":0.0,\"presence_penalty\":0.0,\"repetition_penalty\":1.0}'",
+    "short": [
+      {
+        "ttft_s": 0.0668,
+        "prompt_tokens": 26,
+        "completion_tokens": 128,
+        "decode_tps": 79.47
+      },
+      {
+        "ttft_s": 0.0371,
+        "prompt_tokens": 26,
+        "completion_tokens": 128,
+        "decode_tps": 80.24
+      },
+      {
+        "ttft_s": 0.0458,
+        "prompt_tokens": 26,
+        "completion_tokens": 128,
+        "decode_tps": 79.97
+      }
+    ],
+    "long": [
+      {
+        "ttft_s": 2.2583,
+        "prompt_tokens": 20026,
+        "completion_tokens": 128,
+        "decode_tps": 76.36
+      },
+      {
+        "ttft_s": 2.223,
+        "prompt_tokens": 20026,
+        "completion_tokens": 128,
+        "decode_tps": 76.39
+      }
+    ],
+    "passed": false,
+    "error": "AssertionError: The build number is 116142777. The status is `stable`.",
+    "rate_stability_passed": true,
+    "scope_note": "Earlier passed/error fields included a screenshot-accuracy assertion. User subsequently excluded accuracy from this tuning task; text measurements remain valid."
+  },
+  {
+    "prefill": 512,
+    "args": "--max-model-len 32768 --gpu-memory-utilization 0.94 --reasoning-parser qwen3 --enable-auto-tool-choice --tool-call-parser qwen3_coder --max-num-seqs 2 --max-num-batched-tokens 512 -cc.cudagraph_capture_sizes='[1,2]' -cc.max_cudagraph_capture_size=2 --performance-mode interactivity --override-generation-config '{\"temperature\":0.6,\"top_p\":0.95,\"top_k\":20,\"min_p\":0.0,\"presence_penalty\":0.0,\"repetition_penalty\":1.0}'",
+    "short": [
+      {
+        "ttft_s": 0.0534,
+        "prompt_tokens": 26,
+        "completion_tokens": 128,
+        "decode_tps": 78.9
+      },
+      {
+        "ttft_s": 0.0335,
+        "prompt_tokens": 26,
+        "completion_tokens": 128,
+        "decode_tps": 80.25
+      },
+      {
+        "ttft_s": 0.0356,
+        "prompt_tokens": 26,
+        "completion_tokens": 128,
+        "decode_tps": 80.35
+      }
+    ],
+    "long": [
+      {
+        "ttft_s": 2.8846,
+        "prompt_tokens": 20026,
+        "completion_tokens": 128,
+        "decode_tps": 75.81
+      },
+      {
+        "ttft_s": 2.8742,
+        "prompt_tokens": 20026,
+        "completion_tokens": 128,
+        "decode_tps": 75.72
+      }
+    ],
+    "gpu": "13544 MiB, 2293 MiB, 58",
+    "passed": true
+  }
+]

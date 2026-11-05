@@ -35,7 +35,7 @@ def main():
                     usage = event['usage']
                 for choice in event.get('choices', []):
                     delta = choice.get('delta', {})
-                    if delta.get('content') or delta.get('reasoning_content'):
+                    if delta.get('content') or delta.get('reasoning_content') or delta.get('reasoning'):
                         last = time.monotonic()
                         first = first or last
         assert first is not None and last is not None and usage, 'Missing streamed tokens or usage'

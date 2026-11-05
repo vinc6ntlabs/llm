@@ -37,11 +37,11 @@ def main():
     _check_enough_kv_cache_memory(available + additional, lambda: needed, 32768, lambda _: 30624)
     assert available + additional - needed > int(0.2 * gib)
     assert engine.max_num_seqs == 2
-    assert engine.max_num_batched_tokens == 1024
+    assert engine.max_num_batched_tokens == 2048
     assert engine.compilation_config.cudagraph_capture_sizes == [1, 2]
     assert engine.compilation_config.max_cudagraph_capture_size == 2
     assert engine.enforce_eager is False
-    assert engine.language_model_only
+    assert not engine.language_model_only
     assert engine.performance_mode == 'interactivity'
     assert engine.override_generation_config == {
         'temperature': 0.6, 'top_p': 0.95, 'top_k': 20,
