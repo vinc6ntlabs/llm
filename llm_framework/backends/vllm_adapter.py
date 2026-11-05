@@ -27,7 +27,9 @@ def _is_memory_utilization_arg(arg: str) -> bool:
 
 class VllmAdapter:
     name = "vllm"
-    requirements = ("vllm==0.32.0",)
+    # 与 vLLM 所需 PyTorch 的 CUDA 13.0 runtime 配套，供 FlashInfer JIT 使用。
+    requirements = ("vllm==0.32.0", "nvidia-cuda-nvcc==13.0.88",
+                    "nvidia-cuda-crt==13.0.88", "nvidia-nvvm==13.0.88")
 
     def launch_spec(self, model_dir: Path, model_id: str, port: int,
                     backend_args: Sequence[str]) -> LaunchSpec:

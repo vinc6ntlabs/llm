@@ -23,11 +23,12 @@ def _env_file(tmp_path, text):
     return path
 
 
-@pytest.mark.parametrize("backend, requirement", [
-    ("vllm", "vllm==0.32.0"),
-    ("transformers", "transformers[serving]==5.19.0"),
+@pytest.mark.parametrize("backend, requirements", [
+    ("vllm", ["vllm==0.32.0", "nvidia-cuda-nvcc==13.0.88",
+              "nvidia-cuda-crt==13.0.88", "nvidia-nvvm==13.0.88"]),
+    ("transformers", ["transformers[serving]==5.19.0"]),
 ])
-def test_outputs_backend_then_dependency_spec(tmp_path, capsys, backend, requirement):
+def test_outputs_backend_then_dependency_spec(tmp_path, capsys, backend, requirements):
     """验证 5.2、5.6：成功时第 1 行是 BACKEND 的生效值，之后每行一个依赖：
     先是 Framework 自身的依赖，后是所选适配器的依赖，不含另一个 Backend 的依赖；退出码为 0。
 
@@ -37,7 +38,7 @@ def test_outputs_backend_then_dependency_spec(tmp_path, capsys, backend, require
     env_file = _env_file(tmp_path, f"MODEL_ID=Org/Name\nBACKEND={backend}\nHF_TOKEN={TOKEN}\n")
     assert main(env_file=env_file) == 0
     captured = capsys.readouterr()
-    assert captured.out == "\n".join([backend, *CORE_REQUIREMENTS, requirement]) + "\n"
+    assert captured.out == "\n".join([backend, *CORE_REQUIREMENTS, *requirements]) + "\n"
     assert CORE_REQUIREMENTS == ("huggingface_hub==2.3.0",)
     assert captured.err == ""
     assert TOKEN not in captured.out

@@ -86,6 +86,10 @@ if [ -f "$record" ]; then
         reuse=yes
     fi
 fi
+# 安装记录不能证明包仍兼容：外部 pip 操作可能改变依赖。
+if [ "$reuse" = yes ] && ! PIP_LOG=/dev/null "$PY" -m pip check; then
+    reuse=no
+fi
 if [ "$reuse" = no ]; then
     # 改变任何包之前先删除 Install_Record（8.5）。删除失败时不运行 pip（8.7）。
     if [ -e "$record" ] || [ -L "$record" ]; then
@@ -101,6 +105,9 @@ if [ "$reuse" = no ]; then
     rc=$?
     if [ "$rc" -ne 0 ]; then
         fail "pip install 的退出码为 $rc（错误输出见上方）。Project_Venv 和已安装的包保留。"
+    fi
+    if ! PIP_LOG=/dev/null "$PY" -m pip check; then
+        fail "Project_Venv 中仍有依赖冲突（错误输出见上方），没有写入 Install_Record。"
     fi
     # 先写临时文件再改名，不会留下内容不完整的 Install_Record（8.4、8.6）。
     if ! { printf '%s\n' "$backend" "${spec[@]}" > "$record.tmp" \

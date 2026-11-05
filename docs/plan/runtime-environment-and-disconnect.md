@@ -41,7 +41,7 @@ Read-only pip check reports three existing dependency conflicts: vLLM 0.32.0
 requires torch 2.13.0, torchaudio 2.11.0, and torchvision 0.28.0; installed versions
 are 2.15.0, 2.11.1, and 0.29.2. These conflicts can cause binary extension loading
 failures. No dependencies were upgraded or downgraded, and the optional extension
-was not disabled to hide the warning. Package repair remains open.
+was not disabled to hide the warning. Package repair was completed in Stage 3 below.
 
 ## Verification correction
 
@@ -50,9 +50,35 @@ functions lacked the acceptance-criteria prefix required by test_meta.py.
 The docstrings now name the relevant existing criteria. The metadata test
 passes. The full suite will be rerun after dependency repair.
 
-## Stage 3: dependency repair (in progress)
+## Stage 3: dependency repair (complete)
 
 The user explicitly requested that the dependency conflicts also be repaired.
 A pip dry run successfully resolves vLLM 0.32.0 with torch 2.13.0,
 torchaudio 2.11.0, torchvision 0.28.0, and CUDA 13.0 runtime dependencies.
 The project CUDA compiler must be kept on the same toolkit minor version.
+
+
+The project environment was repaired with pip's normal resolver, without
+--no-deps. Installed versions are torch 2.13.0+cu130, torchaudio 2.11.0,
+torchvision 0.28.0, CUDA runtime 13.0.96, and nvcc/CRT/NVVM 13.0.88.
+The earlier package list is saved under the ignored
+.venv/.llm-framework/packages-before-runtime-repair.txt.
+
+VllmAdapter now declares the matching nvcc/CRT/NVVM versions so first-time
+installation and future starts use the same toolchain. start.sh runs pip check
+before reusing an install record. Broken dependencies trigger normal dependency
+installation; pip check must pass before a new record is written. pip check's
+PIP_LOG is directed to /dev/null so it does not create an installation log.
+A saved test removes an installed transitive dependency and confirms that the
+next start repairs it despite the existing install record. README describes
+these checks. Startup and install-info tests plus metadata validation: 31 passed
+in 25.46 s.
+
+Saved real-GPU verification: tests/manual/verify_runtime.py. Run it with the
+project Python. It checks pip metadata, compiles an SM120f kernel, imports the
+actual vLLM stable-libtorch and MoE extensions and vendored DeepGEMM, checks
+FlashInfer architecture detection, runs GPU tensor operations, and runs an
+actual FlashInfer sampling kernel. It passes with torch 2.13.0+cu130, runtime
+CUDA 13.0, and nvcc 13.0. The DeepGEMM undefined-symbol warning is resolved;
+no warning filter or optional-backend disable flag was used. This verification
+does not start a model service.

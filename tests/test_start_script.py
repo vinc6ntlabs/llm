@@ -593,3 +593,18 @@ def test_project_runtime_environment_reaches_backend(project, toolkit):
         assert runtime["CUDA_PATH"] == expected_cuda
         if toolkit == "complete":
             assert paths[1] == str(cuda / "bin")
+
+
+
+def test_reuse_repairs_missing_dependency(project):
+    """验证 5.5、8.2：An install record must not hide broken dependencies.
+
+    A package removed outside start.sh must be restored before backend startup.
+    """
+    _installed_fake_a(project)
+    metadata = venv_site_packages(project.root) / "dummy_dep-2.0.dist-info"
+    shutil.rmtree(metadata)
+    result = project.run()
+    assert result.pip_ran, result.output
+    assert project.installed("dummy-dep") == {"dummy-dep": "2.0"}
+    assert project.record_lines() == ["fake-a", *FAKE_A_SPEC]

@@ -28,7 +28,7 @@
 2. 检查 Python 版本。
 3. 准备 Project_Venv（项目根目录的 `.venv/`）。
 4. 确定所选 Backend（按 `BACKEND` 的值）。
-5. 安装依赖。`BACKEND` 和依赖声明都与上一次成功安装时相同时，不运行 pip，不访问网络。
+5. 安装依赖。`BACKEND` 和依赖声明都与上一次成功安装时相同，且 `pip check` 通过时，复用依赖，不访问网络。依赖损坏时重新安装并检查，通过后才写入安装记录。
 6. 启动 Framework。Framework 下载模型，启动 Backend 和 Service。
 
 第 1 至 5 步中任何一步失败时，`start.sh` 输出 `[start.sh] 第 N 步（<名称>）失败：<原因>`，以退出码 1 结束，不执行后续步骤。
@@ -40,6 +40,7 @@ Framework、Backend 和它们启动的工具继承这些设置，不需要手动
 依赖安装完成后，如果 `.venv` 的 `site-packages/nvidia/cu13` 同时包含可执行的
 `bin/nvcc` 和 `include/cuda_runtime.h`，脚本把 `CUDA_HOME`、`CUDA_PATH` 指向该目录，
 并把其 `bin` 加入 `PATH`。这会覆盖外部 CUDA 路径，避免 FlashInfer 误用旧的系统编译器。
+vLLM 的依赖声明固定安装配套的 CUDA 13.0 编译器、CRT 和 NVVM。
 没有完整的项目 CUDA 工具链时，保留外部 CUDA 设置。脚本不安装或升级系统 CUDA、驱动，
 也不修改 `LD_LIBRARY_PATH`。
 
