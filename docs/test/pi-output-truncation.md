@@ -20,3 +20,13 @@ Private configuration backups were saved. The user-owned process (framework PID 
 - git diff --check: passed.
 
 A genuine output/context limit can still produce length on very long future requests. This fix removes the initial one-token clamp; it does not guarantee unlimited thinking or conversation length.
+
+## Follow-up: truncated write arguments
+
+The next session's responses all ended at totalTokens=8192, with remaining output shrinking through 332, 234, 135 and 37 tokens. Pi already declared 32768, but the running native command still contained -c 8192. This was a live backend/config mismatch, not a defective write tool. Keeping Pi's refusal to execute incomplete arguments is required to avoid corrupt writes.
+
+The user authorized a restart. During inspection the old PID 200235 disappeared and a new user-started framework was already running with -c 32768 (framework PID 1157452, native PID 1157504, internal port 57519). No second restart or signal was needed. Native props confirms the live 32768 context and matches Pi's registration.
+
+Extend the saved budget verifier with --backend-url to compare actual native props against Pi, so a small successful greeting cannot mask a context mismatch. The negative check detected the old 8192/32768 mismatch; the positive check passes against the new service. Add verify_pi_write.py: a 9320-token input returns finish_reason=tool_calls, 40 output tokens and complete JSON arguments for write. The test does not execute the write or create the requested target file. Static tests: 23 passed. Pi itself must be restarted and a fresh session opened to reload its model object and discard truncated history.
+
+Reproduce: node tests/manual/verify_pi_token_budget.mjs --backend-url http://127.0.0.1:<internal-port> --api-test, then python3 tests/manual/verify_pi_write.py. Find the current internal port in the native process startup arguments. The public API remains on port 8000.

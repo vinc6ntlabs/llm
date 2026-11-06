@@ -10,7 +10,7 @@ const modulePath=path.join(root,'install/releases',version,'node_modules/@earend
 const {buildBaseOptions}=await import(pathToFileURL(modulePath).href);
 // Pi reserves 4096 safety tokens in addition to estimating the system/tools.
 // A 4200-token estimate can fit the real model with 2K output, yet 8K is clamped.
-const context={messages:[{role:'system',content:'x'.repeat(4200*4),timestamp:1},
+const context={messages:[{role:'system',content:'x'.repeat(4200*3.5),timestamp:1},
     {role:'user',content:'用户',timestamp:2}]};
 const old={id:'local',contextWindow:8192,maxTokens:2048,reasoning:true};
 assert.equal(buildBaseOptions(old,context,{}).maxTokens,1);
@@ -21,6 +21,18 @@ const registered=models.providers['llama-cpp'].models.find(m=>m.id==='DNR-AI/Qwe
 assert.equal(registered.contextWindow,32768);
 assert.equal(registered.maxTokens,8192);
 console.log('PASS: installed Pi reproduces maxTokens=1 at 8K; corrected profile permits 8192 output tokens.');
+
+const backendIndex=process.argv.indexOf('--backend-url');
+if(backendIndex>=0) {
+    const response=await fetch(process.argv[backendIndex+1].replace(/\/$/,'')+'/props');
+    assert.equal(response.status,200);
+    const props=await response.json();
+    assert.equal(props.model_alias,registered.id);
+    const runtimeContext=props.default_generation_settings.n_ctx;
+    assert.ok(runtimeContext>=registered.contextWindow,
+        `Running backend context=${runtimeContext}, Pi context=${registered.contextWindow}; restart the backend before retrying tools.`);
+    console.log(`PASS: running backend context=${runtimeContext} matches Pi's model budget.`);
+}
 
 if(process.argv.includes('--api-test')) {
     const response=await fetch('http://127.0.0.1:8000/v1/chat/completions',{
