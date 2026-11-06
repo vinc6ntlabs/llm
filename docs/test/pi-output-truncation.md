@@ -48,3 +48,37 @@ Run with Pi's managed Node (the system Node 18 cannot load these installed modul
 Validation: the replay passes; the running native backend (PID 1166816, port 33111 at verification) reports 32768 context; the normal API completion passes; all 23 static/config tests pass. No backend restart was required or performed for this setting.
 
 To apply this to the existing conversation, exit and restart Pi, resume the session, then run /compact before retrying. A new session is another option. Restarting alone does not shrink existing history. The original session has not been rewritten.
+
+## Follow-up: real output ceiling and streaming
+
+The 2026-11-06T06:22:23Z labs session ends at stopReason=length, output=8192
+and input-plus-cache=5977. Its text ends at platform_strftime, matching the
+screenshot. This is a real output cap, not the earlier one-token context clamp.
+
+Installed Pi 1.5.0 defaults custom-model maxTokens to 16384. The private model
+entry explicitly set 8192. After saving a private backup, only that model's
+maxTokens was raised to 16384; context remains 32768. Backend, compaction and
+session settings are unchanged. Restart Pi to refresh its model declaration;
+no backend restart was performed. The installed SDK budget and normal API
+checks pass. The historical compaction replay now permits 14661 tokens after
+the corrected cut point, versus one token before it.
+
+This is only a mitigation. A read-only replay of the user input, without Pi's
+tools or system prompt, also hits length at 16384 output and 2308 input tokens.
+The [result](pi-output16k-replay.json) proves the larger budget is accepted;
+it does not prove the long artifact is complete. The initial completion
+assertion failed. The saved probe, tests/manual/probe_pi_long_reply.py,
+reports completion status. Long artifacts still need separate files or requests.
+The replay executes no tools and does not modify the original session.
+
+The active env has no stream switch. Installed Pi already sends stream=true
+and max_tokens. The framework reads the full Content-Length JSON body before
+forwarding it; incremental prompt input that starts inference during upload
+is not supported. Output SSE is forwarded with read1/write/flush per chunk.
+Streaming does not reset the accumulated output-token cap.
+
+The saved tests/manual/verify_pi_streaming.py passes: 69 content events,
+first content at 0.945 s, total 1.145 s, finish_reason=stop and final [DONE].
+See [streaming result](pi-streaming.json). No env edits are needed for streaming.
+The budget/API checks, historical compaction replay, script syntax and diff
+checks pass. The long-reply replay remains incomplete; no full-fix claim is made.

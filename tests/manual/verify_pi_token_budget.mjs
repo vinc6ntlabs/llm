@@ -19,15 +19,15 @@ assert.equal(buildBaseOptions(current,context,{}).maxTokens,8192);
 const models=JSON.parse(fs.readFileSync(path.join(root,'models.json'),'utf8'));
 const registered=models.providers['llama-cpp'].models.find(m=>m.id==='DNR-AI/Qwen3.8-9B-Distill-NVFP4-GGUF');
 assert.equal(registered.contextWindow,32768);
-assert.equal(registered.maxTokens,8192);
+assert.equal(registered.maxTokens,16384);
 for(const name of ['.env','configs/.env.qwen3.8-9b-nvfp4-llama']) {
     const env=fs.readFileSync(new URL('../../'+name,import.meta.url),'utf8');
     const args=env.match(/^BACKEND_ARGS=(.*)$/m)?.[1];
     assert.equal(Number(args?.match(/(?:^|\s)-c\s+(\d+)(?:\s|$)/)?.[1]),registered.contextWindow,
         `${name} must match Pi's context window`);
 }
-assert.equal(buildBaseOptions(registered,context,{}).maxTokens,8192);
-console.log('PASS: installed Pi reproduces maxTokens=1 at 8K; corrected profile permits 8192 output tokens.');
+assert.equal(buildBaseOptions(registered,context,{}).maxTokens,16384);
+console.log('PASS: installed Pi reproduces maxTokens=1 at 8K; corrected profile permits 16384 output tokens.');
 console.log('PASS: active env, shared profile and Pi declare 32768 context tokens.');
 
 const backendIndex=process.argv.indexOf('--backend-url');

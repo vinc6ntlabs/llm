@@ -34,4 +34,4 @@ const corrected=entries.map((x,i)=>i===index?{...x,firstKeptEntryId:prep.firstKe
 const after=budget(corrected);
 console.log(JSON.stringify({before,after,sessionModified:false}));
 if(before.maxTokens!==1)throw Error('The saved session no longer reproduces the initial clamp');
-if(after.maxTokens!==8192)throw Error('Corrected compaction still lacks output room');
+if(after.maxTokens<8192)throw Error('Corrected compaction still lacks output room');
