@@ -30,3 +30,21 @@ The user authorized a restart. During inspection the old PID 200235 disappeared 
 Extend the saved budget verifier with --backend-url to compare actual native props against Pi, so a small successful greeting cannot mask a context mismatch. The negative check detected the old 8192/32768 mismatch; the positive check passes against the new service. Add verify_pi_write.py: a 9320-token input returns finish_reason=tool_calls, 40 output tokens and complete JSON arguments for write. The test does not execute the write or create the requested target file. Static tests: 23 passed. Pi itself must be restarted and a fresh session opened to reload its model object and discard truncated history.
 
 Reproduce: node tests/manual/verify_pi_token_budget.mjs --backend-url http://127.0.0.1:<internal-port> --api-test, then python3 tests/manual/verify_pi_write.py. Find the current internal port in the native process startup arguments. The public API remains on port 8000.
+
+## Follow-up: compaction retained too much history
+
+A later session still reached stopReason=length with one output token after automatic compaction. The live backend now has 32768 context; this occurrence is independent of the earlier backend mismatch. Installed Pi defaults keepRecentTokens to 20000. In the saved session, the post-compaction character estimate is 28853 tokens. Subtracting Pi's fixed 4096 safety allowance from 32768 leaves no output room, so the SDK clamps output to one token.
+
+Set the private user settings compaction.modelOverrides entry for llama-cpp/DNR-AI/Qwen3.8-9B-Distill-NVFP4-GGUF to reserveTokens=16384 and keepRecentTokens=8192. This retains the existing compaction trigger and reduces the unsummarized recent history for this model. Other model settings and session files remain unchanged. A private settings backup was saved before the edit.
+
+The saved verifier tests the installed Pi projection, compaction cut point and SDK budget functions against the affected session. It reproduces estimatedInput=28853/maxTokens=1. Applying the new cut point in memory gives estimatedInput=14011/maxTokens=8192. This is a budget replay using the recorded summary, not a newly generated summary or an end-to-end Pi compaction. It neither writes the session nor calls the model. A real new summary can have a different size.
+
+Run with Pi's managed Node (the system Node 18 cannot load these installed modules):
+
+```sh
+~/.local/share/pi-node/current/bin/node tests/manual/verify_pi_compaction.mjs /path/to/affected-session.jsonl
+```
+
+Validation: the replay passes; the running native backend (PID 1166816, port 33111 at verification) reports 32768 context; the normal API completion passes; all 23 static/config tests pass. No backend restart was required or performed for this setting.
+
+To apply this to the existing conversation, exit and restart Pi, resume the session, then run /compact before retrying. A new session is another option. Restarting alone does not shrink existing history. The original session has not been rewritten.
