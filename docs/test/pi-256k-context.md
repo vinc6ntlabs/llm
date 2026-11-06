@@ -1,5 +1,9 @@
 # 256K context configuration
 
+Historical configuration: the user subsequently requested 32K and default F16
+KV caches for DFlash testing. Active env, both current Qwen profiles and Pi now
+declare 32768 context. See [DFlash verification](qwen-dflash32.md).
+
 Set `-c 262144` in the active `.env` and the shared
 `configs/.env.qwen3.8-9b-nvfp4-llama` profile. Set the matching llama-cpp model's
 `contextWindow` to `262144` in private `~/.pi/agent/models.json`, after saving

@@ -20,7 +20,8 @@ The current target is DNR-AI/Qwen3.8-9B-Distill-NVFP4-GGUF. No specifically
 matching public DFlash checkpoint was found in the checked Hub searches.
 `z-lab/Qwen3.5-9B-DFlash` is trained for Qwen/Qwen3.5-9B; using it with the
 distilled target requires an explicit compatibility and performance experiment.
-It is not enabled in the active env or shared profile without that check.
+The user authorized this experiment. The tested 32K profile now enables the
+Qwen3.5 draft with the distilled target; see the local verification below.
 The target's removed MTP layer concerns its built-in MTP path; that is separate
 from an external DFlash draft. Do not reuse the GPT-OSS draft below.
 
@@ -32,6 +33,29 @@ not evidence of runtime draft acceptance or a speedup.
 Sources: [llama.cpp speculative decoding](https://github.com/ggml-org/llama.cpp/blob/b11869/docs/speculative.md),
 [Qwen3.5 draft card](https://huggingface.co/z-lab/Qwen3.5-9B-DFlash),
 [current target card](https://huggingface.co/DNR-AI/Qwen3.8-9B-Distill-NVFP4-GGUF).
+
+### Tested Qwen3.8-9B NVFP4 profile
+
+Use `configs/.env.qwen3.8-9b-nvfp4-dflash`. Prepare its pinned Q4_K_M draft with:
+
+```sh
+HF_HUB_DISABLE_XET=1 .venv/bin/python scripts/prepare_qwen_dflash.py
+```
+
+The helper downloads revision `9bb5f9196eee5804fb7dd5c597726543989ee09f` from
+Anbeeld/Qwen3.5-9B-DFlash-GGUF and checks size and SHA-256. This draft weighs
+765,959,872 bytes; it is not a Qwen3.8-27B DFlash2 checkpoint.
+
+The active profile uses 32768 context, one slot, Flash Attention, 7 draft tokens,
+and GPU offload for target and draft. KV caches retain the native F16 defaults;
+the main NVFP4 weights and external vision projector remain unchanged. The
+baseline llama profile is available for rollback. Pi declares 32768 context
+and 8192 output tokens; restart Pi to reload an already running client.
+
+Saved benchmark and stability procedures/results are in
+[the local verification report](../test/qwen-dflash32.md). These small local
+samples establish a benefit for the tested workload, not universal speed or
+output-quality equivalence. No screenshot accuracy tests were requested.
 
 ## GPT-OSS 20B on vLLM
 

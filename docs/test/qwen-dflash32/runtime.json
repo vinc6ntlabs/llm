@@ -1,0 +1,12 @@
+{
+  "context": 32768,
+  "slots": 1,
+  "modalities": {
+    "vision": true,
+    "video": true,
+    "audio": false
+  },
+  "speculative": true,
+  "gpu_memory_mib": "9714",
+  "kv_cache": "native F16 defaults"
+}

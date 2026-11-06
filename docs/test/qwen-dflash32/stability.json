@@ -1,0 +1,126 @@
+{
+  "model": "DNR-AI/Qwen3.8-9B-Distill-NVFP4-GGUF",
+  "elapsed_s": 73.92992100981064,
+  "all_requests_succeeded": true,
+  "vision_accuracy_tested": false,
+  "results": [
+    {
+      "near_context_limit": {
+        "ttft_s": 13.2079,
+        "prompt_tokens": 31028,
+        "completion_tokens": 128,
+        "decode_tps": 95.17
+      }
+    },
+    {
+      "wave": 0,
+      "requests": [
+        {
+          "ttft_s": 8.3017,
+          "prompt_tokens": 6026,
+          "completion_tokens": 256,
+          "decode_tps": 122.45
+        },
+        {
+          "ttft_s": 3.5999,
+          "prompt_tokens": 6026,
+          "completion_tokens": 256,
+          "decode_tps": 146.96
+        }
+      ]
+    },
+    {
+      "wave": 1,
+      "requests": [
+        {
+          "ttft_s": 2.9241,
+          "prompt_tokens": 6026,
+          "completion_tokens": 256,
+          "decode_tps": 162.18
+        },
+        {
+          "ttft_s": 7.3008,
+          "prompt_tokens": 6026,
+          "completion_tokens": 256,
+          "decode_tps": 121.03
+        }
+      ]
+    },
+    {
+      "wave": 2,
+      "requests": [
+        {
+          "ttft_s": 2.9606,
+          "prompt_tokens": 6026,
+          "completion_tokens": 256,
+          "decode_tps": 135.37
+        },
+        {
+          "ttft_s": 7.7627,
+          "prompt_tokens": 6026,
+          "completion_tokens": 256,
+          "decode_tps": 144.0
+        }
+      ]
+    },
+    {
+      "wave": 3,
+      "requests": [
+        {
+          "ttft_s": 8.0815,
+          "prompt_tokens": 6026,
+          "completion_tokens": 256,
+          "decode_tps": 166.67
+        },
+        {
+          "ttft_s": 2.9488,
+          "prompt_tokens": 6026,
+          "completion_tokens": 256,
+          "decode_tps": 115.72
+        }
+      ]
+    },
+    {
+      "wave": 4,
+      "requests": [
+        {
+          "ttft_s": 2.9114,
+          "prompt_tokens": 6026,
+          "completion_tokens": 256,
+          "decode_tps": 133.65
+        },
+        {
+          "ttft_s": 7.7472,
+          "prompt_tokens": 6026,
+          "completion_tokens": 256,
+          "decode_tps": 139.91
+        }
+      ]
+    },
+    {
+      "wave": 5,
+      "requests": [
+        {
+          "ttft_s": 7.5026,
+          "prompt_tokens": 6027,
+          "completion_tokens": 256,
+          "decode_tps": 125.34
+        },
+        {
+          "ttft_s": 2.985,
+          "prompt_tokens": 6027,
+          "completion_tokens": 256,
+          "decode_tps": 159.28
+        }
+      ]
+    },
+    {
+      "thinking_enabled": {
+        "ttft_s": 0.4856,
+        "prompt_tokens": 76,
+        "completion_tokens": 128,
+        "decode_tps": 148.7
+      }
+    }
+  ]
+}

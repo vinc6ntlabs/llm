@@ -1,0 +1,1 @@
+{"passed": true, "finish_reason": "tool_calls", "usage": {"completion_tokens": 40, "prompt_tokens": 9320, "total_tokens": 9360, "prompt_tokens_details": {"cached_tokens": 0}}, "arguments_complete": true, "tool_executed": false}
