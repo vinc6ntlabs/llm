@@ -41,3 +41,21 @@ def test_missing_native_binary_reports_install_command(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, 'executable', str(tmp_path / 'python'))
     with pytest.raises(BackendArgsError, match='install_llama.sh'):
         LlamaAdapter().launch_spec(tmp_path, 'Org/Model', 1234, [])
+
+
+def test_dflash_keeps_draft_separate_from_target_and_preserves_vision(tmp_path, monkeypatch):
+    """A DFlash draft must not replace the target GGUF or remove vision/context options."""
+    monkeypatch.setattr(sys, 'executable', str(tmp_path / 'python'))
+    (tmp_path / 'llama-server').touch()
+    model = tmp_path / 'snapshot'
+    model.mkdir()
+    (model / 'target.gguf').touch()
+    draft = str(tmp_path / 'draft model.gguf')
+    args = ['--model', 'target.gguf', '--spec-type', 'draft-dflash',
+            '--model-draft', draft, '--spec-draft-n-max', '15',
+            '-fa', 'on', '-c', '262144', '--mmproj', 'vision.gguf']
+    assert LlamaAdapter().select_download_set(['target.gguf'], args) == ['target.gguf']
+    spec = LlamaAdapter().launch_spec(model, 'Org/Model', 1234, args)
+    assert spec.argv == [str(tmp_path / 'llama-server'), *args[2:],
+                         '--model', str(model / 'target.gguf'), '--alias', 'Org/Model',
+                         '--host', '127.0.0.1', '--port', '1234']

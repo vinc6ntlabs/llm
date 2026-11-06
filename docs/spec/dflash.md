@@ -1,4 +1,39 @@
-# DFlash for GPT-OSS 20B
+# DFlash
+
+## Native llama.cpp backend
+
+The installed b11869 server supports `draft-dflash`. The framework passes its
+native options through `BACKEND_ARGS`; no separate engine switch is required.
+After preparing a matching GGUF draft, append these options to the target's
+existing arguments (replace the example path):
+
+```text
+--spec-type draft-dflash --model-draft '/path/to/matching draft.gguf' --spec-draft-n-max 15 -fa on
+```
+
+Keep the target `--model`, context and `--mmproj` options. The draft path must
+exist locally; the framework target downloader does not fetch a separate draft
+repository. The engine caps the draft length to its trained block size.
+
+DFlash drafts use target hidden states and must match the target model.
+The current target is DNR-AI/Qwen3.8-9B-Distill-NVFP4-GGUF. No specifically
+matching public DFlash checkpoint was found in the checked Hub searches.
+`z-lab/Qwen3.5-9B-DFlash` is trained for Qwen/Qwen3.5-9B; using it with the
+distilled target requires an explicit compatibility and performance experiment.
+It is not enabled in the active env or shared profile without that check.
+The target's removed MTP layer concerns its built-in MTP path; that is separate
+from an external DFlash draft. Do not reuse the GPT-OSS draft below.
+
+The saved `tests/test_llama.py` regression checks that draft arguments, including
+a path containing spaces, survive launch preparation independently of the target,
+while preserving 256K context and the visual projector. This is an argument test,
+not evidence of runtime draft acceptance or a speedup.
+
+Sources: [llama.cpp speculative decoding](https://github.com/ggml-org/llama.cpp/blob/b11869/docs/speculative.md),
+[Qwen3.5 draft card](https://huggingface.co/z-lab/Qwen3.5-9B-DFlash),
+[current target card](https://huggingface.co/DNR-AI/Qwen3.8-9B-Distill-NVFP4-GGUF).
+
+## GPT-OSS 20B on vLLM
 
 DFlash uses a separate draft model to propose tokens. GPT-OSS verifies the
 proposals. The local vLLM 0.32.0 supports the native --speculative-config option.
