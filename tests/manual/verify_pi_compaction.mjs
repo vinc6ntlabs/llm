@@ -17,7 +17,8 @@ const index=entries.findLastIndex(x=>x.type==='compaction');
 if(index<0)throw Error('No compaction in session');
 const checkpoint=entries[index];
 const models=JSON.parse(fs.readFileSync(path.join(root,'models.json'),'utf8'));
-const model=models.providers['llama-cpp'].models.find(x=>x.id==='DNR-AI/Qwen3.8-9B-Distill-NVFP4-GGUF');
+// Reproduce the recorded incident at its original 32K context.
+const model={...models.providers['llama-cpp'].models.find(x=>x.id==='DNR-AI/Qwen3.8-9B-Distill-NVFP4-GGUF'),contextWindow:32768};
 const budget=all=>{
  const context={messages:convertToLlm(buildSessionProjection(all,checkpoint.id).messages)};
  return {estimatedInput:estimateContextTokens(context).tokens,maxTokens:buildBaseOptions(model,context,{}).maxTokens};
