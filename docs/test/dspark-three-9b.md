@@ -43,9 +43,11 @@ The [actual startup regression](dspark-three-9b/q4-k-m.json) exits 1 with
 It never reaches Ready or inference. The original DFlash service is restored.
 This confirms the same embedding-width failure for Q2_K and Q4_K_M.
 
-## Remaining trial
+## Lithos trial cancelled; files removed
 
-Lithos weights are downloading. Its complete-file startup result is pending.
+The user requested cleanup on 2026-11-06 before the Lithos download finished.
+The downloader was stopped and the dspark-trials directory was removed.
+There is no complete-file Lithos startup result.
 Native Safetensors loading and any future converted Lithos model
 are separate tests; no converted-weight compatibility is claimed.
 
