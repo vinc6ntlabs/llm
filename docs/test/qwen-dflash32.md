@@ -71,3 +71,7 @@ backup is `.venv/.llm-framework/env-before-qwen-dflash-32k.bak` with mode 0600.
   video enabled; 9714 MiB observed GPU usage after checks, not a peak claim.
 - The final backend stays running on port 8000. No target weight edits or
   screenshot accuracy checks were performed.
+- Final full local suite: 219 passed, 2 deselected in 56.14 seconds. The two
+  external model/network tests remain excluded by the default pytest settings.
+- git diff --check passes. Shared profiles have empty HF_TOKEN fields; private
+  env and Pi credentials/backups are not committed.
