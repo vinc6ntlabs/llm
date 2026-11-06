@@ -34,10 +34,19 @@ not reshape weights, add an untrained projection or make these drafts usable
 with the 9B target. General speculative decoding does not require identical
 draft and target widths; this graph shares embeddings without a width adapter.
 
-## Remaining trials
+## Q4_K_M: completed
 
-Q4_K_M and Lithos weights are downloading. Their complete-file startup results
-are pending. Native Safetensors loading and any future converted Lithos model
+The 1,104,595,648-byte GGUF passes SHA-256
+`02307a130d58ad478996c640753f2fe5f813f548c48e1881b7df56506ca7d545`.
+The [actual startup regression](dspark-three-9b/q4-k-m.json) exits 1 with
+`embeddings provide 4096, draft expects 5120`, without a GGML assertion.
+It never reaches Ready or inference. The original DFlash service is restored.
+This confirms the same embedding-width failure for Q2_K and Q4_K_M.
+
+## Remaining trial
+
+Lithos weights are downloading. Its complete-file startup result is pending.
+Native Safetensors loading and any future converted Lithos model
 are separate tests; no converted-weight compatibility is claimed.
 
 Reproduce: run scripts/prepare_dspark_trials.py using the project Python, then
