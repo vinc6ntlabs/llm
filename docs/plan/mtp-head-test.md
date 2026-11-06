@@ -21,10 +21,11 @@ The fresh [DFlash baseline](../test/mtp-compare-dflash.json) measures approximat
 not a general performance guarantee. Xet made no file progress for several
 minutes; download was restarted with HF_HUB_DISABLE_XET=1.
 
-## Download and MTP measurement: pending
+## Download and MTP measurement: complete
 
-Wait for complete download and checksum verification before stopping the
-running service. Test MTP with n-max 3, record proposal/acceptance counters,
-long-context and repeated requests. Preserve real errors if startup fails.
-Compare performance and retain a stable profile. Run applicable regression
-checks after the planned implementation steps are complete.
+The file size and SHA-256 match. External MTP loads and proposes accepted
+tokens at n-max 3. The generation benchmark and stress test pass. On the
+three short prompts, mean decode speed is 147.07 tokens/s for MTP versus
+178.33 for DFlash. The active env remains unchanged and DFlash is restored.
+The selected MTP head and original DFlash draft remain available locally.
+See the [measurement report](../test/mtp-head-comparison.md).
