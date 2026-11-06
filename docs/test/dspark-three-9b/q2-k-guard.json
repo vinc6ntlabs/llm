@@ -1,0 +1,10 @@
+{
+  "target": "DNR-AI/Qwen3.8-9B-Distill-NVFP4-GGUF",
+  "draft": "Qwen3.8-27B-DSpark-Q2_K.gguf",
+  "ready": false,
+  "inference_attempted": false,
+  "active_env_modified": false,
+  "exit_code": 1,
+  "log": "0.00.056.188 I srv  llama_server: initializing ...\n0.00.056.198 I cmn  common_param: common_params_print_info: verbosity = 3 (adjust with the `-lv N` CLI arg)\n0.00.056.533 W srv  server_setup: security: no API key is set and CORS allows all origins (see https://github.com/ggml-org/llama.cpp/pull/25655)\n0.00.059.705 I srv    load_model: loading model '/home/liwenchen/.cache/huggingface/hub/models--DNR-AI--Qwen3.8-9B-Distill-NVFP4-GGUF/snapshots/6e0a3e0c14e721985eaab14919846558c7d89f55/Qwen3.8-9B-NVFP4.gguf'\n0.00.869.776 E llama_init_from_model: failed to initialize the context: dflash requires ctx_other to be set (this warning is normal during memory fitting)\n0.00.903.184 W operator(): failed to measure the memory of the extra model, fitting without it: failed to create llama_context from model\n0.03.036.050 I cmn          init: llama threadpool init, n_threads = 8\n0.03.081.490 I common_speculative_init_result: loading draft model '/home/liwenchen/workspace/llm/.venv/.llm-framework/models/dspark-trials/Anbeeld/Qwen3.8-27B-DSpark-Q2_K.gguf'\n0.03.680.823 E llama_init_from_model: failed to initialize the context: draft token embedding width mismatch: embeddings provide 4096, draft expects 5120. Use a draft trained for the target model.\n0.03.680.827 E common_speculative_init_result: failed to create MTP context\n0.03.680.829 E srv    load_model: failed to create MTP context\n0.03.680.835 I srv    operator(): operator(): cleaning up before exit...\n0.03.681.564 E srv  server_run_i: exiting due to model loading error\n",
+  "restored_framework_pid": 1649995
+}

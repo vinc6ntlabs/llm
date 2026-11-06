@@ -1,0 +1,18 @@
+diff --git a/src/models/dflash.cpp b/src/models/dflash.cpp
+index e15af6a..be5df8c 100644
+--- a/src/models/dflash.cpp
++++ b/src/models/dflash.cpp
+@@ -926,6 +926,13 @@ llama_model_dflash::graph<false>::graph(const llama_model & model, const llm_gra
+         tok_embd = model_other->tok_embd;
+     }
+
++    if (tok_embd->ne[0] != n_embd) {
++        throw std::runtime_error(
++            "draft token embedding width mismatch: embeddings provide " + std::to_string(tok_embd->ne[0]) +
++            ", draft expects " + std::to_string(n_embd) +
++            ". Use a draft trained for the target model.");
++    }
++
+     ggml_tensor * inp_tokens = ggml_new_tensor_1d(ctx0, GGML_TYPE_I32, n_tokens);
+     ggml_set_input(inp_tokens);
+     res->t_inp_tokens = inp_tokens;

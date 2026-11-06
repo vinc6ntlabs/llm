@@ -35,6 +35,13 @@ source_dir="$VIRTUAL_ENV/.llm-framework/llama.cpp-b11869"
 if [ ! -d "$source_dir/.git" ]; then
     git clone --depth 1 --branch b11869 https://github.com/ggml-org/llama.cpp.git "$source_dir"
 fi
+patch_file="$PWD/scripts/patches/llama-draft-embedding-width.patch"
+if git -C "$source_dir" apply --check "$patch_file" 2>/dev/null; then
+    git -C "$source_dir" apply "$patch_file"
+elif ! git -C "$source_dir" apply --reverse --check "$patch_file" 2>/dev/null; then
+    echo 'Cannot apply the draft embedding-width check to the pinned llama.cpp source.' >&2
+    exit 1
+fi
 cmake -S "$source_dir" -B "$source_dir/build-$cuda" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_CUDA="$cuda" \
     -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=ON "${cuda_flags[@]}"

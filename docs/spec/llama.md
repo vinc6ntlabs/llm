@@ -15,6 +15,12 @@ scripts/install_llama.sh --cuda
 
 The CUDA option requires `.venv`'s CUDA 13 toolkit, including runtime headers and cuBLAS. It sets CUDA_HOME, CUDA_PATH and CUDACXX from `.venv`, and does not use the system nvcc. The current vLLM environment supplies this toolkit; a fresh environment needs a complete CUDA toolkit before using this option. The installer pins runtime and cuBLAS lookup to this project toolkit; the host driver library remains system-provided. Driver compatibility remains required. C/C++ compilers are host tools.
 
+The installer also applies the saved draft embedding-width check. DFlash/DSpark
+drafts that use embeddings of the wrong width fail with a descriptive context
+initialization error instead of a GGML assertion. This does not convert or
+adapt a draft trained for another target. Verification is recorded in
+[the DSpark trial report](../test/dspark-three-9b.md).
+
 ## Configure
 
 Set the repository in `MODEL_ID`, and the exact repository-relative GGUF filename in `BACKEND_ARGS`. Example (replace the repository and filename):
