@@ -14,4 +14,10 @@ three measured prompts), then tests fixed 8K and near-limit input. GPU 0 total
 memory is sampled every 200 ms across startup, short, fixed-8K and near-limit
 phases. The idle value is queried after readiness. Desktop use is included;
 the sample maximum is not an exact allocator peak. Script syntax and diff
-checks pass. Runtime measurements and restoration verification are pending.
+checks pass.
+
+Runtime measurements are complete. All three contexts pass, including their
+near-limit requests, without OOM. Peak GPU use is 9718, 10902 and 13270 MiB.
+The active env is unchanged. The restored 32K DFlash service passes a normal
+API request and reports vision/video enabled. See the
+[measurement report](../test/context-comparison.md) and saved JSON results.
