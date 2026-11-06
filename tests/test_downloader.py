@@ -462,11 +462,12 @@ def test_hub_address(tmp_path, endpoint, expected):
     assert hub_address(_cfg(endpoint, tmp_path)) == expected
 
 
-def test_llama_downloads_only_the_requested_gguf(hub, tmp_path):
+@pytest.mark.parametrize('backend, option', [('llama', '--model'), ('vllm', '--model-weights')])
+def test_native_backends_download_only_the_requested_gguf(hub, tmp_path, backend, option):
     """验证 2.2、2.5、2.6：GGUF 仓库只下载指定量化，不能误取其他量化或漏下权重。"""
     hub.add_repo(MODEL_ID, SHA2, {'chosen.gguf': b'GGUF', 'other.gguf': b'other',
                                 'model.safetensors': b'unused', 'README.md': b'readme'})
-    cfg = _cfg(hub.url, tmp_path / 'hf', BACKEND='llama', BACKEND_ARGS='--model chosen.gguf')
+    cfg = _cfg(hub.url, tmp_path / 'hf', BACKEND=backend, BACKEND_ARGS=option+' chosen.gguf')
     snapshot = ensure_model(cfg)
     assert (snapshot / 'chosen.gguf').read_bytes() == b'GGUF'
     assert not (snapshot / 'other.gguf').exists()

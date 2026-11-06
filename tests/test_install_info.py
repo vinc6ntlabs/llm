@@ -25,7 +25,8 @@ def _env_file(tmp_path, text):
 
 @pytest.mark.parametrize("backend, requirements", [
     ("vllm", ["vllm==0.32.0", "nvidia-cuda-nvcc==13.0.88",
-              "nvidia-cuda-crt==13.0.88", "nvidia-nvvm==13.0.88"]),
+              "nvidia-cuda-crt==13.0.88", "nvidia-nvvm==13.0.88",
+              "vllm-gguf-plugin==0.0.5"]),
     ("transformers", ["transformers[serving]==5.19.0"]),
     ("llama", []),
 ])

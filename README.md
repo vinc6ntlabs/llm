@@ -103,6 +103,12 @@ vLLM 后端可通过 `BACKEND_ARGS` 中的 `--speculative-config` 启用 DFlash�
 需要先下载与目标模型匹配的草稿权重，并为草稿预留显存。
 GPT-OSS-20B 的参数、离线缓存准备和验证命令见 [DFlash 使用说明](docs/spec/dflash.md)。
 
+### vLLM GGUF
+
+通过 `BACKEND_ARGS=--model-weights <仓库内文件名.gguf>` 选择 GGUF 权重。
+安装依赖包含官方 GGUF 插件；需另行准备本地 tokenizer/config。
+支持范围、视觉参数和当前 NVFP4 文件的限制见 [vLLM GGUF 说明](docs/spec/vllm-gguf.md)。
+
 ## 调用示例
 
 下面的示例使用 `configs/.env.example` 中的值：API_Base_URL 为 `http://127.0.0.1:8000/v1`，模型名称为 `Qwen/Qwen2.5-0.5B-Instruct`。如果你改了 `HOST`、`PORT` 或 `MODEL_ID`，请把示例中的地址和模型名称换成 Framework 在终端输出的 API_Base_URL 和模型名称（Ready 行中的值）。
