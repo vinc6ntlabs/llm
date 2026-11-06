@@ -44,7 +44,7 @@ def test_missing_native_binary_reports_install_command(tmp_path, monkeypatch):
 
 
 def test_dflash_keeps_draft_separate_from_target_and_preserves_vision(tmp_path, monkeypatch):
-    """A DFlash draft must not replace the target GGUF or remove vision/context options."""
+    """验证 3.4、3.5：草稿不能替换主模型，也不能移除视觉或上下文参数。"""
     monkeypatch.setattr(sys, 'executable', str(tmp_path / 'python'))
     (tmp_path / 'llama-server').touch()
     model = tmp_path / 'snapshot'

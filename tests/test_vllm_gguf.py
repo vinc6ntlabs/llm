@@ -6,6 +6,7 @@ from llm_framework.backends.vllm_adapter import VllmAdapter
 
 
 def test_downloads_only_requested_quantization():
+    """验证 2.5、2.6：只下载选定量化，防止下载其他权重或遗漏 GGUF。"""
     paths = ['chosen.gguf', 'other.gguf', 'mmproj.gguf', 'model.safetensors']
     adapter = VllmAdapter()
     assert adapter.select_download_set(paths, ['--model-weights', 'chosen.gguf']) == ['chosen.gguf']
@@ -16,6 +17,7 @@ def test_downloads_only_requested_quantization():
 
 @pytest.mark.parametrize('equals', [False, True])
 def test_gguf_file_replaces_snapshot_directory_but_preserves_multimodal_options(tmp_path, equals):
+    """验证 3.4、3.5：启动本地 GGUF，同时保留分词器、视觉和上下文配置。"""
     weights = tmp_path / 'chosen model.gguf'
     weights.touch()
     option = ['--model-weights='+weights.name] if equals else ['--model-weights', weights.name]
@@ -34,12 +36,14 @@ def test_gguf_file_replaces_snapshot_directory_but_preserves_multimodal_options(
 
 
 def test_missing_gguf_does_not_launch_an_empty_snapshot(tmp_path):
+    """验证 3.10：缺少指定 GGUF 时在启动前报错，避免传入无权重目录。"""
     with pytest.raises(BackendArgsError, match='Select a GGUF'):
         VllmAdapter().launch_spec(tmp_path, 'Org/Model', 1234,
                                  ['--model-weights', 'missing.gguf'])
 
 
 def test_split_gguf_downloads_all_shards_and_starts_at_first(tmp_path):
+    """验证 2.5、2.6、3.4：下载完整分片并从第一片启动，防止模型不完整。"""
     shards = ['model-00001-of-00002.gguf', 'model-00002-of-00002.gguf']
     for name in shards:
         (tmp_path/name).touch()

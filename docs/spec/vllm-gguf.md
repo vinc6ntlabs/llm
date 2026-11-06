@@ -56,3 +56,8 @@ vLLM and PyTorch versions. The saved type probe against the actual cached
 target exits 2 and reports `unsupported: ["NVFP4"]`. No target vLLM engine was
 started and no service was stopped. This is a verified compatibility blocker,
 not a successful model launch or a throughput benchmark.
+
+The full suite initially found missing acceptance-criteria prefixes in the new
+test docstrings (including the earlier native DFlash regression). Added the
+required prefixes. Plugin registration independently resolves `GGUFConfig`
+and `GGUFModelLoader` in the project environment.
