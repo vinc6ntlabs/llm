@@ -11,12 +11,13 @@ def main():
     parser.add_argument('--port', type=int, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--expect-dflash', action='store_true')
+    parser.add_argument('--context', type=int, default=32768)
     args = parser.parse_args()
     client = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     url = f'http://127.0.0.1:{args.port}'
     with client.open(url+'/props', timeout=5) as response:
         props = json.load(response)
-    assert props['default_generation_settings']['n_ctx'] == 32768
+    assert props['default_generation_settings']['n_ctx'] == args.context
     assert props['modalities']['vision'] and props['modalities']['video']
     prompts = ['Write a complete Python HTTP server with logging and graceful shutdown.',
                'Explain a detailed test strategy for a concurrent file cache.',
@@ -39,7 +40,7 @@ def main():
         rows.append(dict(warmup=index == 0, elapsed_s=time.monotonic()-began,
                          usage=result['usage'], timings=timings))
         print(json.dumps(rows[-1]), flush=True)
-    args.output.write_text(json.dumps(dict(context=32768, results=rows), indent=2)+'\n')
+    args.output.write_text(json.dumps(dict(context=args.context, results=rows), indent=2)+'\n')
 
 
 if __name__ == '__main__':
