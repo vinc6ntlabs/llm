@@ -1051,3 +1051,5 @@ FAILED tests/test_service.py::test_bind_fails_when_kernel_has_no_ipv6[::] - OSEr
 `stop.sh` 从任意终端停止本项目由当前用户启动的 Framework。它使用 pidfd 发送 SIGTERM 并等待退出。普通终端挂断时，Framework 也会清理后端进程树。
 
 `.venv-test/bin/python -m pytest -q` 通过 222 项测试。模拟后端验证了跨会话停止、项目目录隔离、后端进程树退出和端口释放。两个真实模型集成测试未运行。
+
+`stop.sh` 现在调用 `python3 -m llm_framework stop`。Framework 先处理正常关闭，再按用户、工作目录和真实可执行文件检查遗留的 `llama-server`。真实进程 PID `3493188` 的停服验证确认端口 `41369` 释放，GPU 空闲显存为 15,657 MiB。最终入口通过 223 项默认测试，两个真实模型集成测试未运行。

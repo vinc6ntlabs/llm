@@ -584,6 +584,34 @@ def test_shutdown_logging_after_terminal_closes():
     assert result.returncode == 0, result.stderr
 
 
+def test_stop_llama_without_framework(tmp_path):
+    """验证 4.9、4.11：主进程消失后仍能停止本项目的 llama，保护其他项目的进程。"""
+    root = make_project(tmp_path / "project", env_text=None)
+    binary = root / ".venv/.llm-framework/llama.cpp-test/build-ON/bin/llama-server"
+    binary.parent.mkdir(parents=True)
+    shutil.copy2("/bin/sleep", binary)
+    launcher = root / ".venv/bin/llama-server"
+    launcher.parent.mkdir()
+    launcher.symlink_to(binary)
+    unrelated = tmp_path / "llama-server"
+    shutil.copy2("/bin/sleep", unrelated)
+
+    running = []
+    try:
+        for executable, cwd in ((launcher, root), (launcher, tmp_path), (unrelated, root)):
+            running.append(subprocess.Popen([executable, "60"], cwd=cwd, start_new_session=True))
+        stopped = subprocess.run([str(root / "stop.sh")], cwd=tmp_path, check=True,
+                                 capture_output=True, text=True, timeout=40)
+        assert "llama-server 已退出" in stopped.stdout
+        assert running[0].wait(timeout=1) == -signal.SIGTERM
+        assert all(proc.poll() is None for proc in running[1:])
+    finally:
+        for proc in running:
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait(timeout=10)
+
+
 def test_exit_code_is_framework_exit_code(start):
     """验证 5.9：Fake_Backend 提前退出时 Framework 以 1 退出，start.sh 也以 1 结束。
 
