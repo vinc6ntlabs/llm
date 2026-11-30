@@ -66,6 +66,8 @@ def main(env_file: Path = PROJECT_ROOT / ".env",
     stop = StopFlag()
     signal.signal(signal.SIGINT, stop.handle)
     signal.signal(signal.SIGTERM, stop.handle)
+    if signal.getsignal(signal.SIGHUP) != signal.SIG_IGN:
+        signal.signal(signal.SIGHUP, stop.handle)
     set_child_subreaper()
 
     # 2. 读取并校验配置（1.8 至 1.19）。错误信息不含 HF_TOKEN 的值。

@@ -20,9 +20,10 @@ TEST_SITE_PACKAGES = Path(sysconfig.get_paths()["purelib"])
 
 
 def make_project(directory: Path, env_text: str | None = "") -> Path:
-    """把 start.sh、configs/.env.example、llm_framework/ 复制到 directory；env_text 不为 None 时写入 .env。"""
+    """把启动和停止脚本、配置模板和 Framework 复制到 directory，按需写入 .env。"""
     directory.mkdir(parents=True, exist_ok=True)
     shutil.copy2(PROJECT_ROOT / "start.sh", directory / "start.sh")
+    shutil.copy2(PROJECT_ROOT / "stop.sh", directory / "stop.sh")
     (directory / "configs").mkdir()
     shutil.copy2(PROJECT_ROOT / "configs/.env.example", directory / "configs/.env.example")
     shutil.copytree(PROJECT_ROOT / "llm_framework", directory / "llm_framework",

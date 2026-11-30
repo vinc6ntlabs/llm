@@ -1045,3 +1045,9 @@ FAILED tests/test_service.py::test_bind_fails_when_kernel_has_no_ipv6[::] - OSEr
 - GPU 仍被另一个用户的进程占用：运行后空闲显存 9417 MiB，约占总显存 16303 MiB 的 58%。任务 24.4 至 24.7 要求约 70% 以上。
 
 提交：逐个写出 6 个文件名运行 `git add`（`tests/manual/__init__.py`、`tests/manual/verify_dual_stack.py`、`docs/test/verification-report.md`、本文件、tasks.md、`tasks.meta.json`），然后创建新的提交。tasks.md 和 `tasks.meta.json` 是协调者更新的当前内容，本任务没有修改它们。没有使用 `--amend`，没有跳过 hooks。本节与这些文件在同一个提交中，所以本节不记录这个提交的哈希和提交后的检查。
+
+## 停止 Framework
+
+`stop.sh` 从任意终端停止本项目由当前用户启动的 Framework。它使用 pidfd 发送 SIGTERM 并等待退出。普通终端挂断时，Framework 也会清理后端进程树。
+
+`.venv-test/bin/python -m pytest -q` 通过 222 项测试。模拟后端验证了跨会话停止、项目目录隔离、后端进程树退出和端口释放。两个真实模型集成测试未运行。

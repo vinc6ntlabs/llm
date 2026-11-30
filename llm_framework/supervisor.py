@@ -4,6 +4,7 @@
 Ready 检测在一个线程中运行，所以网络等待不会推迟信号处理。
 """
 
+import errno
 import http.client
 import os
 import signal
@@ -32,7 +33,7 @@ class Timeouts:
 
 
 class StopFlag:
-    """记录收到的第一个 SIGINT 或 SIGTERM。
+    """记录收到的第一个停止信号。
 
     handle() 是信号处理函数：只记录信号编号和 time.monotonic()，不用锁，
     所以不会在处理函数中死锁。停止流程的时间从 received_at 开始计算（4.9）。
@@ -90,8 +91,15 @@ def backend_env(environ: Mapping[str, str], hf_home: str) -> dict[str, str]:
 
 def _emit(stream, message: str) -> None:
     # 一条消息作为一个字符串写出并立即 flush（脱敏按每次 write 处理，1.15）。
-    stream.write(message + "\n")
-    stream.flush()
+    try:
+        stream.write(message + "\n")
+        stream.flush()
+    except OSError as exc:
+        if exc.errno not in (errno.EIO, errno.EPIPE):
+            return
+        # 终端挂断后，防止 Python 退出时再次向已关闭的终端刷新日志。
+        with open(os.devnull, "wb") as sink:
+            os.dup2(sink.fileno(), stream.fileno())
 
 
 def _exit_status(returncode: int) -> str:

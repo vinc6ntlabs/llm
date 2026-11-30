@@ -17,7 +17,9 @@ import re
 import shlex
 import shutil
 import signal
+import socket
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -450,12 +452,13 @@ def test_record_delete_failure_changes_no_packages(project):
 class Running:
     """一个运行中的 start.sh。一个线程逐行读取合并后的 stdout 和 stderr。"""
 
-    def __init__(self, project: Project, **overrides: str):
+    def __init__(self, project: Project, *, detached: bool = False, **overrides: str):
         # 用 sh 关闭标准输入后 exec start.sh：PID 不变，start.sh 在没有标准输入时运行（5.2）。
         self.proc = subprocess.Popen(
             ["/bin/sh", "-c", 'exec "$0" <&-', str(project.root / "start.sh")],
             cwd=project.root, env=project.env(**overrides), stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+            stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
+            start_new_session=detached)
         self.lines: list[str] = []
         self._cond = threading.Condition()
         self._reader = threading.Thread(target=self._read, daemon=True)
@@ -502,8 +505,8 @@ def start(project, hub):
     """启动 start.sh 到第 (6) 步：Framework 从 HF_Hub 替身下载模型并启动 fake-a。"""
     started: list[Running] = []
 
-    def run(backend_args: str) -> Running:
-        running = Running(project, HF_ENDPOINT=hub.url, BACKEND_ARGS=backend_args)
+    def run(backend_args: str, *, detached: bool = False) -> Running:
+        running = Running(project, detached=detached, HF_ENDPOINT=hub.url, BACKEND_ARGS=backend_args)
         started.append(running)
         return running
 
@@ -512,11 +515,12 @@ def start(project, hub):
         running.close()
 
 
-@pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGINT], ids=["SIGTERM", "SIGINT"])
+@pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGINT, signal.SIGHUP],
+                         ids=["SIGTERM", "SIGINT", "SIGHUP"])
 def test_framework_replaces_start_sh_and_gets_its_signals(start, project, tmp_path, sig):
     """验证 5.2、5.8、5.9、3.8：没有标准输入时，start.sh 按 (1) 至 (6) 的顺序执行步骤，然后 Framework
     进入 Ready；Framework 进程就是 start.sh 的进程（同一个 PID）；向这个 PID 发送 SIGTERM 或
-    SIGINT 后，Fake_Backend 结束，start.sh 以 Framework 的退出码 0 结束。新登记的 fake-a
+    SIGINT 或 SIGHUP 后，Fake_Backend 结束，start.sh 以 Framework 的退出码 0 结束。新登记的 fake-a
     不修改 start.sh 就能使用。
 
     用户在终端按 Ctrl-C 或用 kill 停止 ./start.sh 时，信号必须到达 Framework，Framework 才能
@@ -538,6 +542,46 @@ def test_framework_replaces_start_sh_and_gets_its_signals(start, project, tmp_pa
     running.proc.send_signal(sig)
     assert running.wait_exit() == 0, running.text()
     assert not pids & live_descendants(os.getpid())
+
+
+def test_stop_from_another_session(start, project, tmp_path):
+    """验证 4.9、4.11：从新终端停止指定项目的后台服务，释放端口并结束后端进程树。"""
+    record = tmp_path / "record.json"
+    running = start(f"--record {shlex.quote(str(record))}", detached=True)
+    running.wait_line(READY_RE)
+    backend = json.loads(record.read_text(encoding="utf-8"))
+    pids = {backend["pid"], *backend["child_pids"]}
+    assert pids <= live_descendants(running.proc.pid)
+
+    def stop(root: Path) -> str:
+        return subprocess.run([str(root / "stop.sh")], cwd=tmp_path, check=True,
+                              capture_output=True, text=True, timeout=40).stdout
+
+    other = make_project(tmp_path / "other", env_text=None)
+    assert "没有正在运行" in stop(other)
+    assert running.proc.poll() is None
+
+    (project.root / ".env").unlink()
+    assert "Framework 已退出" in stop(project.root)
+    assert running.wait_exit() == 0, running.text()
+    assert not pids & live_descendants(os.getpid())
+    with socket.socket() as listener:
+        listener.bind((project.config["HOST"], int(project.config["PORT"])))
+    assert "没有正在运行" in stop(project.root)
+
+
+def test_shutdown_logging_after_terminal_closes():
+    """验证 4.9：终端关闭后，停止日志仍允许清理继续，并保留正常退出码。"""
+    master, terminal = os.openpty()
+    os.close(master)
+    try:
+        result = subprocess.run(
+            [sys.executable, "-c", "import sys; from llm_framework.supervisor import _emit; "
+             "_emit(sys.stdout, 'Stopping backend')"],
+            stdout=terminal, stderr=subprocess.PIPE, text=True, timeout=10)
+    finally:
+        os.close(terminal)
+    assert result.returncode == 0, result.stderr
 
 
 def test_exit_code_is_framework_exit_code(start):

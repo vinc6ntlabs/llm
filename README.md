@@ -64,7 +64,11 @@ vLLM 的依赖声明固定安装配套的 CUDA 13.0 编译器、CRT 和 NVVM。
 
 ## 停止 Framework
 
-要停止 Framework，在运行 `./start.sh` 的终端中按 `Ctrl+C`，或者向 `start.sh` 的进程发送 `SIGTERM`。Framework 先输出一行停止信息，然后停止 Backend_Process（Framework 启动的 Backend 进程）和它的全部子进程。按 `Ctrl+C` 时，停止信息是：
+在项目根目录运行 `./stop.sh`。也可以在新终端用停止脚本的完整路径执行。脚本向当前用户从本目录用 `./start.sh` 启动的 Framework 发送 `SIGTERM`，并等待 Framework 退出，无需 `.env` 或模型依赖。没有运行实例时，脚本以退出码 0 结束。等待超过 35 秒时，脚本报告超时并以退出码 1 结束。停止脚本需要支持 pidfd 的 Linux 内核（5.3 或更新版本）。
+
+也可以在启动终端按 `Ctrl+C`。普通终端挂断并发送 `SIGHUP` 时，Framework 会运行同样的停止流程。用 `nohup` 启动的服务可以在终端关闭后继续运行，之后用 `./stop.sh` 停止。
+
+Framework 先输出一行停止信息，然后停止 Backend_Process（Framework 启动的 Backend 进程）和它的全部子进程。按 `Ctrl+C` 时，停止信息是：
 
 ```text
 [llm-framework] 收到 SIGINT，正在停止 Backend_Process。
