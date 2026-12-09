@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from typing import Mapping
 
 from llm_framework.backends.base import LaunchSpec
+from llm_framework.config import PROJECT_ROOT
 from llm_framework.process_tree import live_descendants, reap_zombie_children, signal_pids
 from llm_framework.service import Service
 
@@ -81,6 +82,7 @@ def backend_env(environ: Mapping[str, str], hf_home: str) -> dict[str, str]:
     env["PYTHONUNBUFFERED"] = "1"
     env["VLLM_NO_USAGE_STATS"] = "1"
     env["DO_NOT_TRACK"] = "1"
+    env["LLM_FRAMEWORK_PROJECT_ROOT"] = str(PROJECT_ROOT)
     # 与 downloader.ensure_model 相同：去掉两端空白；为空时删除，避免 Backend 得到相对路径。
     if hf_home.strip():
         env["HF_HOME"] = hf_home.strip()

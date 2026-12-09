@@ -64,9 +64,9 @@ vLLM 的依赖声明固定安装配套的 CUDA 13.0 编译器、CRT 和 NVVM。
 
 ## 停止 Framework
 
-在项目根目录运行 `./stop.sh`。也可以在新终端用停止脚本的完整路径执行。脚本调用 Framework 的 `python3 -m llm_framework stop` 命令。该命令向当前用户从本目录用 `./start.sh` 启动的 Framework 发送 `SIGTERM`，并等待它清理后端进程并退出。随后，命令检查并停止仍在本目录运行的、由当前用户启动的项目 `.venv/bin/llama-server` 实例。Framework 主进程已退出时也可以执行此操作。停服无需 `.env` 或模型依赖。
+在项目根目录运行 `./stop.sh`。也可以在新终端用停止脚本的完整路径执行。脚本调用 Framework 的 `python3 -m llm_framework stop` 命令。该命令先停止本项目正在运行的 `start.sh` 和 Framework，并等待它清理后端进程并退出；若在等待上限内未退出，会自动升级发送 `SIGKILL`。随后，命令检查并清理残留的项目后端进程（如 `vllm`、`VLLM::EngineCore`、`transformers` 或后代进程）以及当前用户在本机运行的 `llama-server`（不限工作目录和可执行文件路径），超时同样升级 `SIGKILL`。Framework 主进程已退出时也可以执行此操作。停服无需 `.env` 或模型依赖。
 
-没有运行实例时，脚本以退出码 0 结束。每次等待退出的上限为 35 秒，超时退出码为 1。停止脚本需要支持 pidfd 的 Linux 内核（5.3 或更新版本）。
+没有运行实例时，脚本以退出码 0 结束。Framework 等待上限为 35 秒，后端残留和 `llama-server` 的 `SIGTERM` 等待上限为 10 秒，超时后升级 `SIGKILL` 并再等待 5 秒；若 `SIGKILL` 后仍有进程存活，则报告剩余 PID 并以退出码 1 结束。停止脚本需要支持 pidfd 的 Linux 内核（5.3 或更新版本）。
 
 也可以在启动终端按 `Ctrl+C`。普通终端挂断并发送 `SIGHUP` 时，Framework 会运行同样的停止流程。用 `nohup` 启动的服务可以在终端关闭后继续运行，之后用 `./stop.sh` 停止。
 

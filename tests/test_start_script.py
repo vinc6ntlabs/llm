@@ -585,7 +585,10 @@ def test_shutdown_logging_after_terminal_closes():
 
 
 def test_stop_llama_without_framework(tmp_path):
-    """验证 4.9、4.11：主进程消失后仍能停止本项目的 llama，保护其他项目的进程。"""
+    """验证 4.9、4.11：主进程消失后仍能停止本机 llama-server，包括工作目录不是本项目的实例。
+
+    进程名不是 llama-server 的进程保留。
+    """
     root = make_project(tmp_path / "project", env_text=None)
     binary = root / ".venv/.llm-framework/llama.cpp-test/build-ON/bin/llama-server"
     binary.parent.mkdir(parents=True)
@@ -593,23 +596,275 @@ def test_stop_llama_without_framework(tmp_path):
     launcher = root / ".venv/bin/llama-server"
     launcher.parent.mkdir()
     launcher.symlink_to(binary)
-    unrelated = tmp_path / "llama-server"
+    other_server = tmp_path / "llama-server"
+    shutil.copy2("/bin/sleep", other_server)
+    unrelated = tmp_path / "sleep-not-llama"
     shutil.copy2("/bin/sleep", unrelated)
 
     running = []
     try:
-        for executable, cwd in ((launcher, root), (launcher, tmp_path), (unrelated, root)):
+        for executable, cwd in ((launcher, root), (launcher, tmp_path),
+                                (other_server, tmp_path), (unrelated, root)):
             running.append(subprocess.Popen([executable, "60"], cwd=cwd, start_new_session=True))
         stopped = subprocess.run([str(root / "stop.sh")], cwd=tmp_path, check=True,
                                  capture_output=True, text=True, timeout=40)
         assert "llama-server 已退出" in stopped.stdout
-        assert running[0].wait(timeout=1) == -signal.SIGTERM
-        assert all(proc.poll() is None for proc in running[1:])
+        assert all(proc.wait(timeout=1) == -signal.SIGTERM for proc in running[:3])
+        assert running[3].poll() is None
     finally:
         for proc in running:
             if proc.poll() is None:
                 proc.kill()
             proc.wait(timeout=10)
+
+
+def _run_stop_with_timeouts(root: Path, *, framework_grace_s: float = 0.3,
+                            backend_grace_s: float = 0.3,
+                            kill_timeout_s: float = 3.0) -> subprocess.CompletedProcess[str]:
+    code = (
+        "import sys; from pathlib import Path; from llm_framework.stop import main; "
+        f"sys.exit(main(Path(sys.argv[1]), framework_grace_s={framework_grace_s}, "
+        f"backend_grace_s={backend_grace_s}, kill_timeout_s={kill_timeout_s}))"
+    )
+    return subprocess.run(
+        [sys.executable, "-BES", "-c", code, str(root)],
+        cwd=root, capture_output=True, text=True, timeout=30)
+
+
+def _pid_alive(pid: int) -> bool:
+    try:
+        text = Path(f"/proc/{pid}/stat").read_text()
+    except OSError:
+        return False
+    state = text[text.rindex(")") + 2:].split()[0]
+    return state not in ("Z", "X")
+
+
+def test_stop_escalates_sigkill_for_stuck_llama_server(tmp_path):
+    """验证 4.9、4.10、4.11：忽略 SIGTERM 的卡死 llama-server 及其子进程会被 stop 升级 SIGKILL 清理，
+    不相关进程保持运行。
+
+    原因：CUDA 推理或预填充卡住时 llama-server 可能不响应 SIGTERM；只发 SIGTERM 超时退出会把
+    显存和子进程遗留在后台。
+    """
+    root = make_project(tmp_path / "project", env_text=None)
+    stuck = tmp_path / "llama-server"
+    stuck.write_text(
+        f"#!{sys.executable}\n"
+        "import signal, subprocess, sys, time\n"
+        "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+        "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+        "print(child.pid, flush=True)\n"
+        "time.sleep(60)\n",
+        encoding="utf-8")
+    stuck.chmod(0o755)
+    unrelated = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"],
+                                 cwd=root, start_new_session=True)
+    proc = subprocess.Popen([str(stuck)], cwd=tmp_path, stdout=subprocess.PIPE,
+                            text=True, start_new_session=True)
+    child_pid = None
+    try:
+        child_pid = int(proc.stdout.readline().strip())
+        assert _pid_alive(child_pid)
+
+        result = _run_stop_with_timeouts(root)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "发送 SIGKILL" in result.stderr
+        assert "llama-server 已退出" in result.stdout
+        assert proc.wait(timeout=3) == -signal.SIGKILL
+        assert not _pid_alive(child_pid)
+        assert unrelated.poll() is None
+    finally:
+        for item in (proc, unrelated):
+            if item.poll() is None:
+                item.kill()
+            item.wait(timeout=10)
+        if child_pid is not None and _pid_alive(child_pid):
+            os.kill(child_pid, signal.SIGKILL)
+
+
+def test_stop_cleans_orphaned_backend_after_framework_sigkill(start, project, tmp_path):
+    """验证 4.9、4.11：Framework 被 SIGKILL 意外杀死后，本项目遗留的非 llama 后端及其子进程和
+    脱离会话的孤儿进程仍能被 stop.sh 完整清理，且其他项目的 stop.sh 不误杀本项目的遗留后端。
+
+    原因：Framework 异常退出时 Backend_Process 处于独立会话，之前只查 llama-server 会漏掉
+    vllm/transformers/自定义后端及其工作进程。
+    """
+    record = tmp_path / "record.json"
+    running = start(f"--spawn-child --spawn-orphan --record {shlex.quote(str(record))}",
+                    detached=True)
+    running.wait_line(READY_RE)
+    backend = json.loads(record.read_text(encoding="utf-8"))
+    pids = {backend["pid"], *backend["child_pids"]}
+    assert len(pids) == 3
+
+    running.proc.kill()
+    assert running.wait_exit() == -signal.SIGKILL
+    assert all(_pid_alive(pid) for pid in pids)
+
+    other = make_project(tmp_path / "other", env_text=None)
+    other_stop = subprocess.run([str(other / "stop.sh")], cwd=tmp_path, check=True,
+                                capture_output=True, text=True, timeout=40)
+    assert "没有正在运行" in other_stop.stdout
+    assert all(_pid_alive(pid) for pid in pids)
+
+    stopped = subprocess.run([str(project.root / "stop.sh")], cwd=tmp_path, check=True,
+                             capture_output=True, text=True, timeout=40)
+    assert "后端进程 已退出" in stopped.stdout
+    assert not any(_pid_alive(pid) for pid in pids)
+
+
+def test_stop_escalates_hung_framework_and_still_cleans_descendants(tmp_path):
+    """验证 4.9、4.10、4.11：即使 Framework 以绝对路径和额外 Python 参数启动并忽略 SIGTERM，
+    stop 仍能识别它、升级 SIGKILL，并继续清理它遗留的忽略 SIGTERM 的独立会话子进程。
+
+    原因：之前精确字节匹配 cmdline 会漏掉绝对路径/带参数启动的 Framework，且 Framework 超时后
+    直接报错退出，导致 Framework 和后端子进程双双残留。
+    """
+    root = make_project(tmp_path / "project", env_text=None)
+    venv_bin = root / ".venv" / "bin"
+    venv_bin.mkdir(parents=True)
+    venv_python = venv_bin / "python"
+    venv_python.symlink_to(sys.executable)
+    (root / "llm_framework" / "__main__.py").write_text(
+        "import signal, subprocess, sys, time\n"
+        "if sys.argv[1:] == ['stop']:\n"
+        "    from llm_framework.stop import main\n"
+        "    sys.exit(main())\n"
+        "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+        "child = subprocess.Popen(\n"
+        "    [sys.executable, '-c',\n"
+        "     'import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(60)'],\n"
+        "    start_new_session=True)\n"
+        "print(child.pid, flush=True)\n"
+        "time.sleep(60)\n",
+        encoding="utf-8")
+
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(root)
+    fw = subprocess.Popen(
+        [str(venv_python), "-u", "-m", "llm_framework"],
+        cwd=tmp_path, env=env, stdout=subprocess.PIPE, text=True, start_new_session=True)
+    child_pid = None
+    try:
+        child_pid = int(fw.stdout.readline().strip())
+        assert _pid_alive(child_pid)
+
+        result = _run_stop_with_timeouts(root)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "Framework 已退出" in result.stdout
+        assert "后端进程 已退出" in result.stdout
+        assert "发送 SIGKILL" in result.stderr
+        assert fw.wait(timeout=3) == -signal.SIGKILL
+        assert not _pid_alive(child_pid)
+    finally:
+        if fw.poll() is None:
+            fw.kill()
+        fw.wait(timeout=10)
+        if child_pid is not None and _pid_alive(child_pid):
+            os.kill(child_pid, signal.SIGKILL)
+
+
+def test_stop_cleans_legacy_vllm_and_transformers_without_framework(tmp_path):
+    """验证 4.9、4.11：没有 Framework 和环境标记时，stop.sh 也能清理本项目的 vllm serve、
+    transformers serve 和 VLLM::EngineCore 残留，同时保留普通 .venv Python 脚本和其他项目后端。
+    """
+    root = make_project(tmp_path / "project", env_text=None)
+    other = make_project(tmp_path / "other", env_text=None)
+    for proj in (root, other):
+        vbin = proj / ".venv" / "bin"
+        vbin.mkdir(parents=True)
+        (vbin / "python").symlink_to(sys.executable)
+        for tool in ("vllm", "transformers"):
+            script = vbin / tool
+            script.write_text("import time; print('ready', flush=True); time.sleep(60)\n",
+                              encoding="utf-8")
+            script.chmod(0o755)
+
+    worker = tmp_path / "VLLM::EngineCore"
+    worker.write_text(
+        f"#!{sys.executable}\nimport time; print('ready', flush=True); time.sleep(60)\n",
+        encoding="utf-8")
+    worker.chmod(0o755)
+
+    proj_env = {**os.environ, "VIRTUAL_ENV": str(root / ".venv")}
+    other_env = {**os.environ, "VIRTUAL_ENV": str(other / ".venv")}
+    targets = [
+        subprocess.Popen([str(root / ".venv/bin/python"), str(root / ".venv/bin/vllm"),
+                          "serve", "model"], cwd=root, env=proj_env,
+                         stdout=subprocess.PIPE, text=True, start_new_session=True),
+        subprocess.Popen([str(root / ".venv/bin/python"), str(root / ".venv/bin/transformers"),
+                          "serve", "model"], cwd=root, env=proj_env,
+                         stdout=subprocess.PIPE, text=True, start_new_session=True),
+        subprocess.Popen([str(worker)], cwd=tmp_path, env=proj_env,
+                         stdout=subprocess.PIPE, text=True, start_new_session=True),
+    ]
+    preserved = [
+        subprocess.Popen([str(root / ".venv/bin/python"), "-c",
+                          "import time; print('ready', flush=True); time.sleep(60)"],
+                         cwd=root, env=proj_env,
+                         stdout=subprocess.PIPE, text=True, start_new_session=True),
+        subprocess.Popen([str(other / ".venv/bin/python"), str(other / ".venv/bin/vllm"),
+                          "serve", "model"], cwd=other, env=other_env,
+                         stdout=subprocess.PIPE, text=True, start_new_session=True),
+    ]
+    try:
+        for proc in (*targets, *preserved):
+            assert proc.stdout.readline().strip() == "ready"
+
+        stopped = subprocess.run([str(root / "stop.sh")], cwd=tmp_path, check=True,
+                                 capture_output=True, text=True, timeout=40)
+        assert "后端进程 已退出" in stopped.stdout
+        assert all(proc.wait(timeout=3) == -signal.SIGTERM for proc in targets)
+        assert all(proc.poll() is None for proc in preserved)
+    finally:
+        for proc in (*targets, *preserved):
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait(timeout=10)
+
+
+def test_stop_stops_inflight_start_script(tmp_path):
+    """验证 4.9、4.11：start.sh 尚未进入第 6 步 exec 时，stop.sh 也能停止本项目正在运行的 start.sh
+    及其子进程，而不影响其他项目的 start.sh。
+    """
+    root = make_project(tmp_path / "project", env_text=None)
+    other = make_project(tmp_path / "other", env_text=None)
+    script_body = (
+        "#!/usr/bin/env bash\n"
+        "sleep 60 &\n"
+        "echo $!\n"
+        "wait\n"
+    )
+    for proj in (root, other):
+        (proj / "start.sh").write_text(script_body, encoding="utf-8")
+        (proj / "start.sh").chmod(0o755)
+
+    mine = subprocess.Popen(["bash", str(root / "start.sh")], cwd=root,
+                            stdout=subprocess.PIPE, text=True, start_new_session=True)
+    theirs = subprocess.Popen(["bash", str(other / "start.sh")], cwd=other,
+                              stdout=subprocess.PIPE, text=True, start_new_session=True)
+    my_child = None
+    their_child = None
+    try:
+        my_child = int(mine.stdout.readline().strip())
+        their_child = int(theirs.stdout.readline().strip())
+        assert _pid_alive(my_child) and _pid_alive(their_child)
+
+        stopped = subprocess.run([str(root / "stop.sh")], cwd=tmp_path, check=True,
+                                 capture_output=True, text=True, timeout=40)
+        assert "start.sh 已退出" in stopped.stdout
+        assert mine.wait(timeout=3) == -signal.SIGTERM
+        assert not _pid_alive(my_child)
+        assert theirs.poll() is None and _pid_alive(their_child)
+    finally:
+        for proc in (mine, theirs):
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait(timeout=10)
+        for pid in (my_child, their_child):
+            if pid is not None and _pid_alive(pid):
+                os.kill(pid, signal.SIGKILL)
 
 
 def test_exit_code_is_framework_exit_code(start):

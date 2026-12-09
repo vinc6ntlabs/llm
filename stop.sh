@@ -1,3 +1,3 @@
 #!/usr/bin/env bash
-cd "$(dirname "$0")" || exit 1
+cd "$(dirname "$(readlink -f "$0")")" || exit 1
 exec python3 -BES -m llm_framework stop
