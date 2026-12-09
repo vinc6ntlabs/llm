@@ -1,0 +1,138 @@
+{
+  "model_id": "ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF",
+  "n_ctx": 98304,
+  "total_slots": 1,
+  "modalities": {
+    "vision": true,
+    "video": true,
+    "audio": false
+  },
+  "idle_vram_mib": 15462,
+  "runs": {
+    "short_code_warmup": {
+      "elapsed_s": 5.625,
+      "usage": {
+        "completion_tokens": 512,
+        "prompt_tokens": 24,
+        "total_tokens": 536,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 24,
+        "prompt_ms": 452.533,
+        "prompt_per_token_ms": 18.855541666666667,
+        "prompt_per_second": 53.034806301418904,
+        "predicted_n": 512,
+        "predicted_ms": 5125.703,
+        "predicted_per_token_ms": 10.030729941291586,
+        "predicted_per_second": 99.69364202334782,
+        "draft_n": 546,
+        "draft_n_accepted": 372
+      },
+      "vram_mib": 15686
+    },
+    "short_code": {
+      "elapsed_s": 6.218,
+      "usage": {
+        "completion_tokens": 512,
+        "prompt_tokens": 24,
+        "total_tokens": 536,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 24,
+        "prompt_ms": 198.557,
+        "prompt_per_token_ms": 8.273208333333333,
+        "prompt_per_second": 120.8720921448249,
+        "predicted_n": 512,
+        "predicted_ms": 5790.404,
+        "predicted_per_token_ms": 11.33151467710372,
+        "predicted_per_second": 88.24945547840876,
+        "draft_n": 583,
+        "draft_n_accepted": 363
+      },
+      "vram_mib": 15696
+    },
+    "pi_11k_cold": {
+      "elapsed_s": 10.485,
+      "usage": {
+        "completion_tokens": 256,
+        "prompt_tokens": 11236,
+        "total_tokens": 11492,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 11236,
+        "prompt_ms": 7817.879,
+        "prompt_per_token_ms": 0.6957884478462086,
+        "prompt_per_second": 1437.2184578451522,
+        "predicted_n": 256,
+        "predicted_ms": 2441.648,
+        "predicted_per_token_ms": 9.575090196078431,
+        "predicted_per_second": 104.43765849950525,
+        "draft_n": 236,
+        "draft_n_accepted": 195
+      },
+      "vram_mib": 15712
+    },
+    "pi_11k_cached": {
+      "elapsed_s": 3.039,
+      "usage": {
+        "completion_tokens": 256,
+        "prompt_tokens": 11235,
+        "total_tokens": 11491,
+        "prompt_tokens_details": {
+          "cached_tokens": 10976
+        }
+      },
+      "timings": {
+        "cache_n": 10976,
+        "prompt_n": 259,
+        "prompt_ms": 559.998,
+        "prompt_per_token_ms": 2.16215444015444,
+        "prompt_per_second": 462.50165179161354,
+        "predicted_n": 256,
+        "predicted_ms": 2416.75,
+        "predicted_per_token_ms": 9.477450980392156,
+        "predicted_per_second": 105.5136029792076,
+        "draft_n": 235,
+        "draft_n_accepted": 196
+      },
+      "vram_mib": 15712
+    },
+    "thinking_mode": {
+      "elapsed_s": 3.984,
+      "usage": {
+        "completion_tokens": 256,
+        "prompt_tokens": 52,
+        "total_tokens": 308,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 52,
+        "prompt_ms": 371.805,
+        "prompt_per_token_ms": 7.150096153846154,
+        "prompt_per_second": 139.8582590336332,
+        "predicted_n": 256,
+        "predicted_ms": 3181.796,
+        "predicted_per_token_ms": 12.47763137254902,
+        "predicted_per_second": 80.14341585695627,
+        "draft_n": 325,
+        "draft_n_accepted": 170
+      },
+      "vram_mib": 15712
+    }
+  }
+}
