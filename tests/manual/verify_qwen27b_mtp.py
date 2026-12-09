@@ -7,7 +7,8 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
 MODEL_ID = "ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF"
-EXPECTED_CTX = 98304
+EXPECTED_CTX = 196608
+EXPECTED_MAX_TOKENS = 196608
 CLIENT = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
@@ -50,7 +51,7 @@ def main() -> None:
         m for m in models["providers"]["llama-cpp"]["models"] if m["id"] == MODEL_ID
     )
     assert entry["contextWindow"] == EXPECTED_CTX, entry
-    assert entry["maxTokens"] == 16384, entry
+    assert entry["maxTokens"] == EXPECTED_MAX_TOKENS, entry
     assert settings["defaultProvider"] == "llama-cpp", settings
     assert settings["defaultModel"] == MODEL_ID, settings
 

@@ -60,3 +60,14 @@ Live checks against `http://127.0.0.1:8000/v1` (saved in `docs/test/qwen27b-mtp-
 - `tests/manual/verify_pi_write.py`: passed (9,320 prompt tokens, `finish_reason=tool_calls`, complete JSON arguments, no write executed).
 - `tests/manual/test_pi_loop_guard.mjs`: all 6 loop-guard & Pi 1.7.0 `ModelConfig` schema/sampling checks passed.
 - Unit tests (`test_llama.py`, `test_config.py`, `test_backend_args.py`, `test_static_files.py`): 67 passed.
+
+## Update: Headless 192K Context with `IQ3_XXS-mtp` + Lossless F16 Draft KV
+
+After encountering `CUDA error: the launch timed out and was terminated` (`CU_DEVICE_ATTRIBUTE_KERNEL_EXEC_TIMEOUT=1`) while sharing the sole RTX 5070 Ti with `gdm3`/Xorg:
+1. Stopped `gdm3` and switched systemd default target to `multi-user.target` (reversible via `sudo systemctl start gdm3`), setting `CU_DEVICE_ATTRIBUTE_KERNEL_EXEC_TIMEOUT=0` and freeing ~500 MiB of desktop VRAM (leaving ~34 MiB baseline GPU usage).
+2. Switched weights from `IQ3_S-mtp.gguf` (11.29 GiB, deleted after verification) to `Qwen3.8-27B-GSQ-RCO-IQ3_XXS-mtp.gguf` (9.73 GiB; LCB v6 84.57 vs 85.71, AIME25 100.00) and renamed the shared config profile to `configs/.env.qwen3.8-27b-gsq-rco-iq3_xxs-mtp`.
+3. **Key VRAM discovery for 192K (`-c 196608`)**: Because `fattn-mma-f16` prefill dequantizes `q4_0` KV into an F16 scratch buffer (`196,608 * 1024 * 2 * 2 = 768 MiB`), setting `-ctkd q4_0 -ctvd q4_0` on the 1-layer MTP draft cost `216 + 776.8 = 992.8 MiB`. Switching draft KV to **`-ctkd f16 -ctvd f16`** eliminated the dequant scratch (`768 + 16.25 = 784.25 MiB`), saving **208.5 MiB** while upgrading draft KV to lossless FP16.
+4. Active config (`-c 196608 -b 1024 -ub 128 -ctk q4_0 -ctv q4_0 -ctkd f16 -ctvd f16 --spec-type draft-mtp --spec-draft-n-max 3 --spec-draft-sampling probabilistic --spec-draft-p-min 0.3 --spec-draft-n-ubatch 32 --cache-ram 16384`, DRY disabled) and Pi `models.json` (`contextWindow: 196608`, `maxTokens: 196608`) verified live:
+   - Idle VRAM: **15,542 MiB** (296 MiB free); peak VRAM after CUDA Graph capture and 175K stress: **15,788 MiB** (50 MiB free, zero growth).
+   - `tests/manual/verify_qwen27b_mtp.py`: short code **94.83 / 87.58 t/s**; 11.2K cold prefill **1,195.4 t/s**, decode **92.65 t/s** (MTP 82.6%); 11.2K cached (`11,104/11,235` hit) decode **98.91 t/s** (MTP 88.9%); thinking (`low`) **74.01 t/s**.
+   - Near-limit stress test (**174,928 prompt tokens**, 89% of 192K, 328.6 s continuous prefill): **passed** (`pp=532.7 t/s`, `finish=stop`, `reply='OK'`, VRAM flat at `15,788 MiB`, GPU temp 67°C, zero CUDA watchdog timeouts).

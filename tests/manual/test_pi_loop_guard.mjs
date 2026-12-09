@@ -115,7 +115,8 @@ const ctx = { cwd: CWD };
   );
   assert.ok(m, "27B model missing");
   assert.equal(m.reasoning, true);
-  assert.equal(m.contextWindow, 98304);
+  assert.equal(m.contextWindow, 196608);
+  assert.equal(m.maxTokens, 196608);
   assert.equal(m.compat.thinkingFormat, "chat-template");
 
   const offParams = resolveSamplingParams(m, "off");
