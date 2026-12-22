@@ -307,3 +307,7 @@ Framework 关闭以下统计功能：
 
 - vLLM 的使用统计。vLLM 默认向 `https://stats.vllm.ai` 发送使用统计。Framework 为 Backend_Process 设置 `VLLM_NO_USAGE_STATS=1` 和 `DO_NOT_TRACK=1`，关闭这个功能。启动 Framework 时，进程环境变量中这两个变量的值（例如没有设置、为空字符串或为 `0`）不改变这个设置。
 - `huggingface_hub` 的统计功能。Framework 在访问 Hugging Face Hub 之前，在自己的进程中设置环境变量 `HF_HUB_DISABLE_TELEMETRY=1`，关闭这个功能。启动 Framework 时，进程环境变量中这个变量的值也不改变这个设置。Backend_Process 从 Framework 进程继承这个值。
+
+## 附：Claude Code → Gemini 本地转接
+
+子目录 [`claude-gemini-proxy/`](claude-gemini-proxy/) 提供基于 LiteLLM Proxy 的本机转接工具，用于将 Claude Code 的 `/v1/messages` 请求转发至 Google AI Studio 的 `gemini-helium` 与 `gemini-4-neon` 模型。安装、设置、启停、升级与卸载说明见 [`claude-gemini-proxy/README.md`](claude-gemini-proxy/README.md)。
