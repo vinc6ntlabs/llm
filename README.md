@@ -14,6 +14,7 @@
 
 原生 llama.cpp / GGUF 可使用 `BACKEND=llama`；安装和参数见 [llama.cpp 后端](docs/spec/llama.md)。
 原生 `stort0/muse`（Muse-Glimmer-1.5-30B NVFP4 + IQ3_S 混合量化、262K 上下文，需 RTX 50 系列 `sm_120` 16GB 显卡）可使用 `BACKEND=muse`；安装和参数见 [muse 后端](docs/spec/muse.md)。
+原生 `jesdga95/basalt`（Muse-Glimmer-1.5-30B-Unbound STQ `3.00bpw / Attn3.50` + Pinned RAM 词嵌入卸载 + NVFP4 KV + DFlash-2 + 动态视觉 + 320K 上下文，需 RTX 50 系列 `sm_120` 16GB 显卡）可使用 `BACKEND=basalt`；安装和参数见 [basalt 后端](docs/spec/basalt.md)。
 
 ## 环境与依赖
 
@@ -25,21 +26,35 @@
 
 ## 模型配置模板
 
-`configs/` 保存可复制的配置，所有 `HF_TOKEN` 均为空。运行时仍读取项目根目录的 `.env`。
-切换模型前请备份当前 `.env`，再复制所需模板，例如：
+`configs/` 保存可复制的配置，所有 `HF_TOKEN` 均为空。所有可选模板必须遵循 [RFC-0001 模型配置命名规范](docs/spec/rfc-0001-model-naming.md)（`<推理服务>-<参数量>-<推测解码>`，例如 `llama-9b-no`、`llama-27b-mtp`、`basalt-30b-dflash2`）。运行时仍读取项目根目录的 `.env`。
+切换模型前请备份当前 `.env`，再复制所需模板（或直接使用下方 `./model.sh`），例如：
 
 ```bash
-cp configs/.env.qwen3.8-9b-distill-fp8 .env
+cp configs/.env.llama-9b-no .env
 ```
 
-该 FP8 模板按[作者的启动示例](https://huggingface.co/Sohailhosseini/Qwen3.8-9B-Distill-FP8#usage)设置 32768 上下文。
-显存比例 0.94 为 32K 的 KV 缓存增加预算，覆盖框架的 0.7；16GB 显卡配置限制并发为 2、预填充批次为 2048，CUDA Graph 捕获规模为 1、2，避免默认大批次预热耗尽显存。
-保留视觉编码器、图片和视频处理能力，使用 interactivity 模式及 Qwen 编程采样参数。保留推理和工具调用解析器。性能实测与稳定性记录见 [多模态调优报告](docs/test/qwen-multimodal-tuning.md)。
-其他模型配置和 `.bak` 文件保留为历史参考，须按硬件条件选择。
+- `configs/.env.llama-9b-no`：Qwen3.8-9B NVFP4（`llama.cpp`，无推测解码、保留图片和视频能力，须先按 [llama.cpp 安装步骤](docs/spec/llama.md) 准备原生程序与视觉投影；实测生成约 122 tokens/s，见 [完整实测与限制](docs/test/qwen-nvfp4-runtime.md)）。
+- `configs/.env.llama-27b-mtp`：Qwen3.8-27B GSQ-RCO IQ3_XXS + MTP 推测解码 + 192K 上下文（`llama.cpp`）。
+- `configs/.env.basalt-30b-dflash2`：Muse-Glimmer-1.5-30B-Unbound（Basalt STQ `3.00bpw / Attn3.50` + Pinned RAM 词嵌入卸载 + `--kv nvfp4` + DFlash-2 + 动态视觉 + 320K 上下文 / 256K `maxTokens`），须先运行 `scripts/install_basalt.sh` 编译打补丁后的原生 `basalt` 后端，详见 [basalt 后端](docs/spec/basalt.md)。
+- `configs/.env.muse-30b-dflash2`：Muse-Glimmer-1.5-30B（`stort0/muse` NVFP4 + IQ3_S 混合量化、262K 上下文 + DFlash-2），须先运行 `scripts/install_muse.sh`，详见 [muse 后端](docs/spec/muse.md)。
+- 其他历史配置模板与 `.bak` 备份文件保留为参考，须按硬件条件选择。
 
-NVFP4 可使用 `configs/.env.qwen3.8-9b-nvfp4-llama`，须先按 [llama.cpp 安装步骤](docs/spec/llama.md)准备原生程序、权重和视觉投影。该配置保留图片和视频能力；本机实测生成约 122 tokens/s。[完整实测与限制](docs/test/qwen-nvfp4-runtime.md)。
+在线搜索模型、查看已支持列表与当前配置参数、后台下载与一键切换请使用根目录 `./model.sh`（支持唯一关键字简写，如 `9b`、`27b`、`basalt`；完整命令与参数说明见 [模型管理 CLI 使用说明](docs/spec/model-cli.md)）：
 
-Muse-Glimmer-1.5-30B（NVFP4 + IQ3_S 混合量化、262K 上下文 + DFlash 投机解码）可使用 `configs/.env.muse-glimmer-1.5-30b-nvfp4-iq3_s`，须先运行 `scripts/install_muse.sh` 编译原生 `muse` 后端，详见 [muse 后端](docs/spec/muse.md)。
+```bash
+./model.sh list                       # 列出所有已支持的本地/代理模型、上下文、最大输出、推测解码与缓存状态
+./model.sh show                       # 查看当前激活配置（.env）的完整参数（上下文/最大单次输出/动态视觉视频/KV/采样/代理路由）
+./model.sh show basalt                # 查看指定模型模板的完整配置参数
+./model.sh search "muse glimmer 30b"  # 搜索 HF 模型，展示得分/权重大小/是否无审查/随机猜测头与下载命令
+./model.sh download @1                # 按搜索结果编号自动生成 RFC-0001 模板并后台下载
+./model.sh download basalt-30b-dflash2 # 后台静默下载已有模板（不中断当前服务，支持断点续传）
+./model.sh delete muse-30b-dflash2 --dry-run # 预览/安全删除模型本地缓存与模板（支持 --cache-only / --config-only / -y）
+./model.sh status                     # 查看下载落盘进度与服务状态
+./model.sh switch llama-27b-mtp       # 保留私有 HF_TOKEN、停旧启新并自动刷新 proxy
+./model.sh use gemini-helium          # 不改本地服务，直接切换 proxy 路由到云端或 local-llm
+./model.sh pi-bind                    # 一次性把 Pi 默认模型绑定到 proxy/default，后续切换无需改 Pi 配置
+./model.sh completion --install       # 安装 Bash Tab 自动补全（补全子命令、模型名、选项与 @N）
+```
 
 ## 第一次使用
 

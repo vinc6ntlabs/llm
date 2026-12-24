@@ -232,7 +232,7 @@ def test_supported_python_boundaries_pass(bare_project, tmp_path, version):
 
 @pytest.mark.parametrize("backend, expected", [
     ("", "BACKEND"),
-    ("nope", "nope（已登记的名称：fake-a, fake-b, fake-c, llama, muse, transformers, vllm）"),
+    ("nope", "nope（已登记的名称：basalt, fake-a, fake-b, fake-c, llama, muse, transformers, vllm）"),
 ], ids=["empty", "unknown"])
 def test_unknown_or_empty_backend_fails_at_step_4(project, backend, expected):
     """验证 5.2、5.7、1.10、3.3、3.8：BACKEND 为空或未登记时第 (4) 步失败，输出 Config_Loader 的错误

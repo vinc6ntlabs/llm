@@ -28,7 +28,9 @@ fi
 
 "$PY" "$PROXY_DIR/render_config.py" --proxy-dir "$PROXY_DIR" switch "$@"
 
-if [ -n "${LITELLM_MASTER_KEY:-}" ]; then
+# Only sync static Pi models.json if dynamic discovery extension is not installed;
+# otherwise Pi reads .runtime/models-meta.json dynamically without modifying ~/.pi/agent/.
+if [ -n "${LITELLM_MASTER_KEY:-}" ] && [ ! -f "$PI_EXT_FILE" ]; then
   sync_pi_settings "$BASE_URL" "$LITELLM_MASTER_KEY" >/dev/null
 fi
 

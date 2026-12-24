@@ -258,6 +258,37 @@ class RenderConfigTests(unittest.TestCase):
 
     def test_auto_derives_muse_ctx_flag_from_root_env(self) -> None:
         root, proxy_dir = self._make_sandbox()
+        # Use local.yaml template with "${LOCAL_LLM_INPUT}" and extra_body to test muse adaptation.
+        _write(
+            proxy_dir / "providers" / "local.yaml",
+            yaml.safe_dump(
+                {
+                    "models": [
+                        {
+                            "model_name": "local-llm",
+                            "litellm_params": {
+                                "model": "hosted_vllm/${LOCAL_LLM_MODEL}",
+                                "api_base": "${LOCAL_LLM_BASE_URL}",
+                                "api_key": "os.environ/LOCAL_LLM_API_KEY",
+                                "extra_body": {
+                                    "chat_template_kwargs": {"preserve_thinking": False},
+                                    "top_k": 20,
+                                    "repeat_penalty": 1.0,
+                                },
+                            },
+                            "meta": {
+                                "display_name": "Local (${LOCAL_LLM_MODEL})",
+                                "reasoning": True,
+                                "input": "${LOCAL_LLM_INPUT}",
+                                "context_window": "${LOCAL_LLM_CONTEXT_WINDOW}",
+                                "max_tokens": "${LOCAL_LLM_MAX_TOKENS}",
+                            },
+                        }
+                    ]
+                },
+                sort_keys=False,
+            ),
+        )
         _write(
             root / ".env",
             "\n".join(
@@ -275,6 +306,71 @@ class RenderConfigTests(unittest.TestCase):
         local = res["runtime_litellm"]["model_list"][0]
         self.assertEqual(local["litellm_params"]["model"], "hosted_vllm/stort0/Muse-Glimmer-1.5-30B-Muse")
         self.assertEqual(local["model_info"]["max_input_tokens"], 262144)
+        self.assertFalse(local["model_info"]["supports_vision"])
+        self.assertNotIn("chat_template_kwargs", local["litellm_params"].get("extra_body", {}))
+        self.assertNotIn("repeat_penalty", local["litellm_params"].get("extra_body", {}))
+        local_meta = next(m for m in res["metadata"]["models"] if m["id"] == "local-llm")
+        self.assertEqual(local_meta["input"], ["text"])
+        self.assertEqual(local_meta["samplingParams"], {"temperature": 0})
+
+    def test_auto_derives_basalt_max_context_and_keeps_vision(self) -> None:
+        root, proxy_dir = self._make_sandbox()
+        _write(
+            proxy_dir / "providers" / "local.yaml",
+            yaml.safe_dump(
+                {
+                    "models": [
+                        {
+                            "model_name": "local-llm",
+                            "litellm_params": {
+                                "model": "hosted_vllm/${LOCAL_LLM_MODEL}",
+                                "api_base": "${LOCAL_LLM_BASE_URL}",
+                                "api_key": "os.environ/LOCAL_LLM_API_KEY",
+                                "extra_body": {
+                                    "chat_template_kwargs": {"preserve_thinking": False},
+                                    "top_k": 20,
+                                    "repeat_penalty": 1.0,
+                                },
+                            },
+                            "meta": {
+                                "display_name": "Local (${LOCAL_LLM_MODEL})",
+                                "reasoning": True,
+                                "input": "${LOCAL_LLM_INPUT}",
+                                "context_window": "${LOCAL_LLM_CONTEXT_WINDOW}",
+                                "max_tokens": "${LOCAL_LLM_MAX_TOKENS}",
+                            },
+                        }
+                    ]
+                },
+                sort_keys=False,
+            ),
+        )
+        _write(
+            root / ".env",
+            "\n".join(
+                [
+                    "MODEL_ID=nokeepai/Muse-Glimmer-1.5-30B-Unbound-Basalt",
+                    "BACKEND=basalt",
+                    "PORT=8000",
+                    "BACKEND_ARGS=--model Muse-Glimmer-1.5-30B-Unbound-STQ-3.00bpw-Attn3.50.basalt --max-context 327680 --kv nvfp4 --spec 16 --vision dynamic",
+                ]
+            )
+            + "\n",
+        )
+        _write(proxy_dir / ".env", "LITELLM_MASTER_KEY=sk-local-test\n")
+        res = render_config.render(proxy_dir, environ={}, write_files=False)
+        local = res["runtime_litellm"]["model_list"][0]
+        self.assertEqual(local["model_info"]["max_input_tokens"], 327680)
+        self.assertEqual(local["model_info"]["max_output_tokens"], 262144)
+        self.assertTrue(local["model_info"]["supports_vision"])
+        self.assertNotIn("chat_template_kwargs", local["litellm_params"].get("extra_body", {}))
+        self.assertNotIn("repeat_penalty", local["litellm_params"].get("extra_body", {}))
+        self.assertNotIn("top_k", local["litellm_params"].get("extra_body", {}))
+        local_meta = next(m for m in res["metadata"]["models"] if m["id"] == "local-llm")
+        self.assertEqual(local_meta["input"], ["text", "image"])
+        self.assertEqual(local_meta["contextWindow"], 327680)
+        self.assertEqual(local_meta["maxTokens"], 262144)
+        self.assertNotIn("samplingParams", local_meta)
 
     def test_repo_config_loads_without_errors(self) -> None:
         res = render_config.render(

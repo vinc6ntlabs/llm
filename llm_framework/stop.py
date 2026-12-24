@@ -147,6 +147,12 @@ def _is_project_backend(process: Path, root: Path) -> bool:
                 return True
             if cmd_path == venv_bin / "muse" and "--serve" in argv[index + 1:]:
                 return True
+            if cmd_path == venv_bin / "basalt" and ("serve" in argv[index + 1:index + 3] or "--serve" in argv[index + 1:]):
+                return True
+            if (cmd_path is not None
+                    and cmd_path.is_relative_to(venv / ".llm-framework")
+                    and "basalt-" in cmd_path.as_posix()):
+                return True
 
     try:
         comm = (process / "comm").read_text().strip()

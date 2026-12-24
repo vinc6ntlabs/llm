@@ -1,0 +1,403 @@
+{
+  "model_id": "nokeepai/Muse-Glimmer-1.5-30B-Unbound-Basalt",
+  "timestamp": "2026-12-24T00:17:39-0800",
+  "gpu_before": {
+    "vram_used_mib": 13218,
+    "vram_free_mib": 2620,
+    "vram_total_mib": 16303,
+    "temp_c": 48,
+    "power_w": 10.99
+  },
+  "tests": {
+    "models_endpoint": {
+      "ok": true,
+      "ids": [
+        "nokeepai/Muse-Glimmer-1.5-30B-Unbound-Basalt"
+      ]
+    },
+    "decode_structured_code": {
+      "total_s": 5.535,
+      "ttft_s": 0.498,
+      "decode_s": 5.038,
+      "prompt_tokens": 193,
+      "completion_tokens": 1200,
+      "prefill_tps": 387.8,
+      "decode_tps": 238.2,
+      "finish_reason": "length",
+      "content_len": 4512,
+      "reasoning_len": 535,
+      "content_preview": "```python\n\"\"\"\nLRUCache: Least Recently Used cache with O(1) `get` and `put`.\n\nImplementation\n--------------\n* A hash map ``key -> _Node`` gives O(1) lookup.\n* A doubly linked list orders entries by recency: the node\n  immediately after the head sentinel is the most recently used\n  (MRU); the node im",
+      "reasoning_preview": "Write clean well-documented Python class LRUCache supporting get/put in O(1) using doubly linked list, plus 4 pytest unit tests. Output code cleanly.\n\nNeed produce code. Probably class with sentinel n",
+      "tool_calls": [],
+      "usage": {
+        "prompt_tokens": 193,
+        "completion_tokens": 1200,
+        "total_tokens": 1393,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 115
+        }
+      },
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 193,
+        "prompt_ms": 231.6,
+        "prompt_per_token_ms": 1.2,
+        "prompt_per_second": 833.3,
+        "predicted_n": 1200,
+        "predicted_ms": 5060.0,
+        "predicted_per_token_ms": 4.217,
+        "predicted_per_second": 237.2,
+        "read_ms": 231.0,
+        "read_per_second": 835.5,
+        "decode_windows": 204,
+        "decode_window_tokens": 1200,
+        "draft_n": 3052,
+        "draft_n_accepted": 1004
+      },
+      "loop_detected": false,
+      "ok": true
+    },
+    "decode_reasoning_math": {
+      "total_s": 1.858,
+      "ttft_s": 0.26,
+      "decode_s": 1.598,
+      "prompt_tokens": 192,
+      "completion_tokens": 349,
+      "prefill_tps": 738.6,
+      "decode_tps": 218.4,
+      "finish_reason": "stop",
+      "content_len": 80,
+      "reasoning_len": 1157,
+      "content_preview": "Speed after speedup: 144 × 1.25 = 180 tokens/sec\n\nTime: 2,700 ÷ 180 = 15\n\n**15**",
+      "reasoning_preview": "A server processes 144 tokens per second. After 25% speedup, how many seconds does it take to generate 2,700 tokens? Show brief steps and give the exact final integer.\n\nWe need to solve. 144 tokens pe",
+      "tool_calls": [],
+      "usage": {
+        "prompt_tokens": 192,
+        "completion_tokens": 349,
+        "total_tokens": 541,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 307
+        }
+      },
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 192,
+        "prompt_ms": 202.8,
+        "prompt_per_token_ms": 1.056,
+        "prompt_per_second": 946.7,
+        "predicted_n": 349,
+        "predicted_ms": 1617.2,
+        "predicted_per_token_ms": 4.634,
+        "predicted_per_second": 215.8,
+        "read_ms": 168.3,
+        "read_per_second": 1140.8,
+        "decode_windows": 67,
+        "decode_window_tokens": 349,
+        "draft_n": 973,
+        "draft_n_accepted": 285
+      },
+      "loop_detected": false,
+      "ok": true
+    },
+    "tool_calling": {
+      "total_s": 0.479,
+      "ttft_s": 0.328,
+      "decode_s": 0.151,
+      "prompt_tokens": 672,
+      "completion_tokens": 78,
+      "prefill_tps": 2048.1,
+      "decode_tps": 516.0,
+      "finish_reason": "tool_calls",
+      "content_len": 49,
+      "reasoning_len": 18,
+      "content_preview": "I'll read /etc/hostname using the read_file tool.",
+      "reasoning_preview": "Read /etc/hostname",
+      "tool_calls": [
+        {
+          "id": "call_128803b8694940388d8f0e4a",
+          "name": "read_file",
+          "arguments": "{\"path\":\"/etc/hostname\"}"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 672,
+        "completion_tokens": 78,
+        "total_tokens": 750,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 6
+        }
+      },
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 672,
+        "prompt_ms": 254.4,
+        "prompt_per_token_ms": 0.379,
+        "prompt_per_second": 2641.5,
+        "predicted_n": 78,
+        "predicted_ms": 190.6,
+        "predicted_per_token_ms": 2.444,
+        "predicted_per_second": 409.2,
+        "read_ms": 243.0,
+        "read_per_second": 2765.4,
+        "decode_windows": 8,
+        "decode_window_tokens": 78,
+        "draft_n": 105,
+        "draft_n_accepted": 70
+      },
+      "parsed_tool_args": {
+        "path": "/etc/hostname"
+      },
+      "ok": true
+    },
+    "vision_dynamic": {
+      "total_s": 2.041,
+      "ttft_s": 1.729,
+      "decode_s": 0.311,
+      "prompt_tokens": 191,
+      "completion_tokens": 74,
+      "prefill_tps": 110.5,
+      "decode_tps": 237.6,
+      "finish_reason": "stop",
+      "content_len": 23,
+      "reasoning_len": 247,
+      "content_preview": "Red and blue; a square.",
+      "reasoning_preview": "What two colors are visible in this image, and what shape is in the center? Reply concisely.\n\nImage: red background, blue square in center.\n\nTwo colors: red and blue. Shape: square.\n\nReply concisely.\n",
+      "tool_calls": [],
+      "usage": {
+        "prompt_tokens": 191,
+        "completion_tokens": 74,
+        "total_tokens": 265,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 58
+        }
+      },
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 191,
+        "prompt_ms": 493.2,
+        "prompt_per_token_ms": 2.582,
+        "prompt_per_second": 387.3,
+        "predicted_n": 74,
+        "predicted_ms": 330.7,
+        "predicted_per_token_ms": 4.469,
+        "predicted_per_second": 223.8,
+        "read_ms": 467.0,
+        "read_per_second": 409.0,
+        "decode_windows": 14,
+        "decode_window_tokens": 74,
+        "draft_n": 210,
+        "draft_n_accepted": 60
+      },
+      "ok": true,
+      "gpu_before": {
+        "vram_used_mib": 13322,
+        "vram_free_mib": 2516,
+        "vram_total_mib": 16303,
+        "temp_c": 71,
+        "power_w": 290.11
+      },
+      "gpu_after": {
+        "vram_used_mib": 13304,
+        "vram_free_mib": 2534,
+        "vram_total_mib": 16303,
+        "temp_c": 69,
+        "power_w": 143.72
+      }
+    },
+    "long_ctx_32k": {
+      "total_s": 13.169,
+      "ttft_s": 12.854,
+      "decode_s": 0.315,
+      "prompt_tokens": 40373,
+      "completion_tokens": 70,
+      "prefill_tps": 3140.9,
+      "decode_tps": 222.0,
+      "finish_reason": "stop",
+      "content_len": 17,
+      "reasoning_len": 202,
+      "content_preview": "AMBER-9472-QUARTZ",
+      "reasoning_preview": "Find secret vault verification code. Scanning list: CRITICAL ARCHIVE KEY: The secret vault verification code is AMBER-9472-QUARTZ. Remember it exactly.\n\nReply ONLY the code.\n\nSo output AMBER-9472-QUAR",
+      "tool_calls": [],
+      "usage": {
+        "prompt_tokens": 40373,
+        "completion_tokens": 70,
+        "total_tokens": 40443,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 52
+        }
+      },
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 40373,
+        "prompt_ms": 12763.1,
+        "prompt_per_token_ms": 0.316,
+        "prompt_per_second": 3163.3,
+        "predicted_n": 70,
+        "predicted_ms": 339.3,
+        "predicted_per_token_ms": 4.847,
+        "predicted_per_second": 206.3,
+        "read_ms": 12755.2,
+        "read_per_second": 3165.2,
+        "decode_windows": 12,
+        "decode_window_tokens": 70,
+        "draft_n": 178,
+        "draft_n_accepted": 63
+      },
+      "ok": true,
+      "gpu_after": {
+        "vram_used_mib": 13594,
+        "vram_free_mib": 2244,
+        "vram_total_mib": 16303,
+        "temp_c": 75,
+        "power_w": 288.73
+      }
+    },
+    "long_ctx_64k": {
+      "total_s": 29.594,
+      "ttft_s": 29.275,
+      "decode_s": 0.319,
+      "prompt_tokens": 80602,
+      "completion_tokens": 52,
+      "prefill_tps": 2753.2,
+      "decode_tps": 163.1,
+      "finish_reason": "stop",
+      "content_len": 18,
+      "reasoning_len": 137,
+      "content_preview": "BASALT-3819-COBALT",
+      "reasoning_preview": "Telemetry log repeated... secret vault verification code is BASALT-3819-COBALT.\n\nReply ONLY code.\n\nProbably need just: BASALT-3819-COBALT",
+      "tool_calls": [],
+      "usage": {
+        "prompt_tokens": 80602,
+        "completion_tokens": 52,
+        "total_tokens": 80654,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 35
+        }
+      },
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 80602,
+        "prompt_ms": 29186.9,
+        "prompt_per_token_ms": 0.362,
+        "prompt_per_second": 2761.6,
+        "predicted_n": 52,
+        "predicted_ms": 345.5,
+        "predicted_per_token_ms": 6.644,
+        "predicted_per_second": 150.5,
+        "read_ms": 29060.0,
+        "read_per_second": 2773.6,
+        "decode_windows": 11,
+        "decode_window_tokens": 52,
+        "draft_n": 155,
+        "draft_n_accepted": 41
+      },
+      "ok": true,
+      "gpu_after": {
+        "vram_used_mib": 13746,
+        "vram_free_mib": 2092,
+        "vram_total_mib": 16303,
+        "temp_c": 74,
+        "power_w": 272.48
+      }
+    },
+    "stability_burst": {
+      "ok": true,
+      "runs": [
+        {
+          "run": 1,
+          "ok": true,
+          "ttft_s": 0.475,
+          "decode_tps": 181.1,
+          "completion_tokens": 179,
+          "finish_reason": "stop"
+        },
+        {
+          "run": 2,
+          "ok": true,
+          "ttft_s": 0.255,
+          "decode_tps": 295.1,
+          "completion_tokens": 59,
+          "finish_reason": "stop"
+        },
+        {
+          "run": 3,
+          "ok": true,
+          "ttft_s": 0.244,
+          "decode_tps": 168.8,
+          "completion_tokens": 256,
+          "finish_reason": "length"
+        },
+        {
+          "run": 4,
+          "ok": true,
+          "ttft_s": 0.237,
+          "decode_tps": 267.8,
+          "completion_tokens": 71,
+          "finish_reason": "stop"
+        },
+        {
+          "run": 5,
+          "ok": true,
+          "ttft_s": 0.233,
+          "decode_tps": 184.6,
+          "completion_tokens": 98,
+          "finish_reason": "stop"
+        }
+      ]
+    },
+    "proxy_e2e": {
+      "total_s": 0.541,
+      "ttft_s": 0.453,
+      "decode_s": 0.088,
+      "prompt_tokens": 159,
+      "completion_tokens": 22,
+      "prefill_tps": 351.1,
+      "decode_tps": 250.2,
+      "finish_reason": "stop",
+      "content_len": 8,
+      "reasoning_len": 34,
+      "content_preview": "PROXY_OK",
+      "reasoning_preview": "We need to reply exactly: PROXY_OK",
+      "tool_calls": [],
+      "usage": {
+        "completion_tokens": 22,
+        "prompt_tokens": 159,
+        "total_tokens": 181,
+        "completion_tokens_details": {
+          "reasoning_tokens": 10
+        },
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "timings": {},
+      "ok": true
+    }
+  },
+  "gpu_after": {
+    "vram_used_mib": 13310,
+    "vram_free_mib": 2528,
+    "vram_total_mib": 16303,
+    "temp_c": 68,
+    "power_w": 225.68
+  },
+  "all_passed": true
+}

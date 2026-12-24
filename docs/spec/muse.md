@@ -30,11 +30,11 @@ Optional environment overrides:
 
 ## Configure and run (262K context)
 
-Use the prepared profile [configs/.env.muse-glimmer-1.5-30b-nvfp4-iq3_s](../../configs/.env.muse-glimmer-1.5-30b-nvfp4-iq3_s):
+Use the prepared profile [configs/.env.muse-30b-dflash2](../../configs/.env.muse-30b-dflash2) (following [RFC-0001](rfc-0001-model-naming.md)):
 
 ```bash
 ./stop.sh
-cp configs/.env.muse-glimmer-1.5-30b-nvfp4-iq3_s .env
+cp configs/.env.muse-30b-dflash2 .env
 # Restore HF_TOKEN in .env if needed, then start:
 ./start.sh
 ```
@@ -57,6 +57,7 @@ If a desktop compositor uses VRAM and `--ctx 262144 --spec 15` fails with OOM, e
 
 - **Download selection**: `MuseAdapter` downloads only the selected `.muse` file (auto-selected when the repository contains a single `.muse` file, or chosen via `--model <filename.muse>`).
 - **Managed flags**: `--model`, `--serve`, `--served-model-name`, `--host 127.0.0.1`, and `--port <internal_port>` are managed by the framework; other flags (`--ctx`, `--spec`, `--prompt-chunk`, `--max-tokens`, `--temp`, `--top-p`, `--top-k`) pass through.
-- **Unified proxy (`proxy/`)**: `proxy/render_config.py` recognizes `--ctx` in root `.env` (`BACKEND_ARGS`), so restarting `./proxy/start.sh` after switching root `.env` to `muse` automatically propagates `262144` context window to `local-llm` and Pi `proxy/default`.
+- **Unified proxy (`proxy/`)**: `proxy/render_config.py` recognizes `--ctx` and `BACKEND=muse` in root `.env`, so switching via `./model.sh switch muse` (or restarting `./proxy/start.sh`) automatically propagates `262144` context window, `input: ["text"]`, and `samplingParams: {"temperature": 0}` to `local-llm` and Pi `proxy/default`.
+- **DFlash-2 speculative decoding (`--spec 15`)**: `Muse-Glimmer-1.5-30B.muse` includes the NVFP4 DFlash-2 drafter (`basalt::spec::dflash2`), enabled by `--spec 15`. Note that `stort0/muse` activates DFlash-2 only during greedy decoding (`temperature <= 0` or omitted in the request); sending `temperature > 0` silently falls back to `spec = 0`. Both the proxy metadata and Pi `muse` profile default to `temperature: 0` to keep DFlash-2 active.
 - **Reasoning & tools**: `muse --serve` supports OpenAI `/v1/chat/completions` streaming, `reasoning_content`, `reasoning_effort` (`none`/`low`/`medium`/`high`/`xhigh`), and `tools`/`tool_choice`/`tool_calls`.
 - **Vision limitation in HTTP server mode**: Although `Muse-Glimmer-1.5-30B.muse` packs the vision tower (supported by CLI `--image`), `muse --serve` currently rejects `image_url` / `input_image` content parts in `/v1/chat/completions`. Configure direct Pi entries for `muse` with `"input": ["text"]`.

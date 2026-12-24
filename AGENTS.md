@@ -201,3 +201,12 @@ For BSP and Android integration in this repository:
 - Do not modify shared Android build internals such as `bsp/<vendor>/<chip>/files/android/build/make/core/` unless platform-level injection has been proven insufficient. State that evidence before making such a change.
 - Verify the exact value at the outer Make boundary and again in the recursive Android Make context.
 - Run `git diff --check` and confirm that every modified file is necessary for the requested behavior.
+
+## 19. Model Configuration Naming (RFC-0001)
+
+**All model profiles MUST follow [`docs/spec/rfc-0001-model-naming.md`](docs/spec/rfc-0001-model-naming.md).**
+
+- Every selectable profile under `configs/` MUST be named `configs/.env.<backend>-<params>-<spec>` (with optional `-<variant>` ONLY on collision), e.g., `llama-9b-no`, `llama-27b-mtp`, `vllm-27b-mtp`, `basalt-30b-dflash2`.
+- `<backend>` MUST match `BACKEND=` inside the file, and `<spec>` MUST match the speculative decoding configuration in `BACKEND_ARGS`.
+- When updating an existing model to enable, disable, or change speculative decoding, rename its config file to keep RFC-0001 compliance.
+- Only `configs/.env.example` and `configs/*.bak` are exempt. `pytest tests/test_static_files.py` enforces this rule automatically.

@@ -53,7 +53,7 @@ def _extract_context_from_args(backend_args: str) -> int | None:
         tokens = shlex.split(backend_args)
     except ValueError:
         return None
-    flags = ("-c", "--ctx", "--ctx-size", "--max-model-len")
+    flags = ("-c", "--ctx", "--ctx-size", "--max-model-len", "--max-context")
     for idx, tok in enumerate(tokens):
         if tok in flags and idx + 1 < len(tokens):
             if tokens[idx + 1].isdigit():
@@ -100,13 +100,23 @@ def build_effective_env(proxy_dir: Path, environ: dict[str, str] | None = None,
         ctx = _extract_context_from_args(root_env.get("BACKEND_ARGS", ""))
         env["LOCAL_LLM_CONTEXT_WINDOW"] = str(ctx or _DEFAULT_CTX)
 
+    root_backend = root_env.get("BACKEND", "").strip().lower()
+    if root_backend:
+        env.setdefault("LOCAL_LLM_BACKEND", root_backend)
+
     if not is_usable_value(env.get("LOCAL_LLM_MAX_TOKENS")):
         try:
             ctx_int = int(env["LOCAL_LLM_CONTEXT_WINDOW"])
         except ValueError:
             ctx_int = _DEFAULT_CTX
-        # Keep output budget generous while safe for OpenAI & Anthropic protocols.
-        env["LOCAL_LLM_MAX_TOKENS"] = str(min(ctx_int, 65536))
+        # Basalt supports --fit-max-tokens and long single-turn generation up to 256K;
+        # keep 64K cap for other backends.
+        max_cap = 262144 if env.get("LOCAL_LLM_BACKEND") == "basalt" else 65536
+        env["LOCAL_LLM_MAX_TOKENS"] = str(min(ctx_int, max_cap))
+
+    if not is_usable_value(env.get("LOCAL_LLM_INPUT")):
+        # stort0/muse --serve rejects image_url parts on /v1/chat/completions.
+        env["LOCAL_LLM_INPUT"] = "text" if env.get("LOCAL_LLM_BACKEND") == "muse" else "text,image"
 
     return env
 
@@ -206,7 +216,9 @@ def _normalize_meta(model_name: str, raw_meta: dict[str, Any], *,
     max_tok = int(raw_meta.get("max_tokens") or min(ctx, _DEFAULT_MAX_TOKENS))
     reasoning = bool(raw_meta.get("reasoning", False))
     inputs = raw_meta.get("input") or ["text"]
-    if not isinstance(inputs, list):
+    if isinstance(inputs, str):
+        inputs = [part.strip() for part in inputs.split(",") if part.strip()] or ["text"]
+    elif not isinstance(inputs, list):
         inputs = ["text"]
     entry: dict[str, Any] = {
         "id": model_name,
@@ -273,6 +285,20 @@ def render(proxy_dir: Path, environ: dict[str, str] | None = None,
             continue
 
         meta_norm = _normalize_meta(model_name, expanded_meta)
+        # Adapt local-llm sampling/extra_body cleanly for muse and basalt backends.
+        if model_name == "local-llm" and env.get("LOCAL_LLM_BACKEND") in ("muse", "basalt"):
+            extra = expanded_params.get("extra_body")
+            if isinstance(extra, dict):
+                extra.pop("chat_template_kwargs", None)
+                extra.pop("repeat_penalty", None)
+                extra.pop("top_k", None)
+                if not extra:
+                    expanded_params.pop("extra_body", None)
+            if env.get("LOCAL_LLM_BACKEND") == "muse":
+                # stort0/muse enables DFlash-2 speculative decoding only when temperature == 0 (greedy).
+                sp = dict(meta_norm.get("samplingParams") or {})
+                sp.setdefault("temperature", 0)
+                meta_norm["samplingParams"] = sp
         litellm_entry: dict[str, Any] = {
             "model_name": model_name,
             "litellm_params": expanded_params,

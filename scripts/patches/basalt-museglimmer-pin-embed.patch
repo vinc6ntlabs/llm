@@ -1,0 +1,58 @@
+diff --git a/src/models/museglimmer/model.cpp b/src/models/museglimmer/model.cpp
+index 92e7133..7aef2ea 100644
+--- a/src/models/museglimmer/model.cpp
++++ b/src/models/museglimmer/model.cpp
+@@ -414,15 +414,18 @@ bool MuseGlimmerModel::mat_host_mapped(const std::string& name, int64_t rows, in
+     }
+     void* hp = nullptr;
+     if (cudaHostAlloc(&hp, t->bytes, cudaHostAllocMapped) != cudaSuccess || !hp) {
++        (void) cudaGetLastError();
+         err = "out of pinned host memory loading " + name;
+         return false;
+     }
+-    embd_host_ = hp;
+     void* dp = nullptr;
+     if (cudaHostGetDevicePointer(&dp, hp, 0) != cudaSuccess || !dp) {
++        (void) cudaGetLastError();
++        cudaFreeHost(hp);
+         err = "cannot map pinned host memory for " + name;
+         return false;
+     }
++    embd_host_ = hp;
+     core::LoadItem it;
+     it.file = file;
+     it.off = t->offset;
+@@ -526,7 +529,13 @@ model::Result MuseGlimmerModel::plan(const model::LoadRequest& req, core::LoadPl
+             return fail(err);
+     } else {
+         if (map_embd_host) {
+-            if (!mat_host_mapped("token_embd", Vr, E, reads, file, embd_, err)) return fail(err);
++            std::string host_err;
++            if (!mat_host_mapped("token_embd", Vr, E, reads, file, embd_, host_err)) {
++                basalt::log::warn("basalt museglimmer",
++                                  "cannot pin token_embd in host RAM (%s); falling back to VRAM",
++                                  host_err.c_str());
++                if (!mat("token_embd", Vr, E, reads, file, embd_, err)) return fail(err);
++            }
+         } else {
+             if (!mat("token_embd", Vr, E, reads, file, embd_, err)) return fail(err);
+         }
+diff --git a/src/models/museglimmer/placement.cpp b/src/models/museglimmer/placement.cpp
+index a9affd5..a2f407e 100644
+--- a/src/models/museglimmer/placement.cpp
++++ b/src/models/museglimmer/placement.cpp
+@@ -110,9 +110,11 @@ SingleCardPlacement decide_single_card_placement(const Pack& pack, uint64_t pack
+     out.workspace = workspace;
+     out.reserve = reserve;
+     out.conv = conv;
+-    const uint64_t need = out.workspace + out.reserve + out.conv;
+-    const bool tight = vram_known && (out.gpu_weights > free_vram || need > free_vram - out.gpu_weights);
+-    if (tight && !pack.mx8) {
++    // Always map token_embd.weight (~722 MiB) into pinned host RAM on single-card NVFP4/STQ loads
++    // when pinnable host memory allows, freeing VRAM for long KV, DFlash-2, and dynamic vision.
++    (void) free_vram;
++    (void) vram_known;
++    if (!pack.mx8) {
+         if (const TensorRef* te = pack.find("token_embd.weight"); te && te->type == kTypeNvfp4Planes) {
+             const uint64_t embd_vram = core::cuda_malloc_bytes(te->bytes);
+             if (out.gpu_weights >= embd_vram && (!host_pinnable.has_value() || *host_pinnable >= te->bytes)) {

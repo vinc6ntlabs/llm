@@ -102,7 +102,7 @@ cp .env.example .env && chmod 600 .env
 
 ### 本地模型自动联动
 
-`providers/local.yaml` 默认自动读取仓库根目录 `.env` 的 `MODEL_ID`、`PORT` 和 `BACKEND_ARGS` 中的上下文长度（`-c` / `--ctx-size` / `--max-model-len`）。以后在根目录切换本地模型并重启 `./start.sh` 后，只需重启代理（`./stop.sh && ./start.sh`），`local-llm` 即自动指向新的本地模型。如需指向另一台机器或固定模型，可在 `proxy/.env` 中设置 `LOCAL_LLM_BASE_URL` 和 `LOCAL_LLM_MODEL` 覆盖。
+`providers/local.yaml` 默认自动读取仓库根目录 `.env` 的 `MODEL_ID`、`PORT`、`BACKEND` 和 `BACKEND_ARGS` 中的上下文长度（`-c` / `--ctx` / `--ctx-size` / `--max-model-len` / `--max-context`），并自动适配多模态能力与单轮最大输出上限（`basalt` 最高 `256K`，其余本地后端默认 `min(ctx, 64K)`）。推荐使用仓库根目录的 `./model.sh list`、`./model.sh show` 与 `./model.sh switch <模型名>`（详见 [`../docs/spec/model-cli.md`](../docs/spec/model-cli.md)），切换本地模型后会自动刷新并重启代理；若手动修改 `.env` 并重启 `./start.sh`，只需执行 `./proxy/switch.sh` 刷新即可。如需指向另一台机器或固定模型，可在 `proxy/.env` 中设置 `LOCAL_LLM_BASE_URL`、`LOCAL_LLM_MODEL` 或 `LOCAL_LLM_MAX_TOKENS` 覆盖。
 
 ## 不改 Harness 自由切换 LLM
 

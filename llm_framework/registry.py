@@ -3,6 +3,7 @@
 本模块只导入标准库。start.sh 第 (4) 步在安装依赖之前就要使用它。
 """
 
+from llm_framework.backends.basalt_adapter import BasaltAdapter
 from llm_framework.backends.base import BackendAdapter
 from llm_framework.backends.llama_adapter import LlamaAdapter
 from llm_framework.backends.muse_adapter import MuseAdapter
@@ -48,3 +49,4 @@ DEFAULT_REGISTRY.register(TransformersAdapter())
 
 DEFAULT_REGISTRY.register(LlamaAdapter())
 DEFAULT_REGISTRY.register(MuseAdapter())
+DEFAULT_REGISTRY.register(BasaltAdapter())

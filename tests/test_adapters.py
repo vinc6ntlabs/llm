@@ -54,7 +54,7 @@ sys.path.insert(0, sys.argv[1])
 from llm_framework.registry import DEFAULT_REGISTRY
 for name in DEFAULT_REGISTRY.names():
     adapter = DEFAULT_REGISTRY.get(name)
-    if name not in ("llama", "muse"):
+    if name not in ("basalt", "llama", "muse"):
         adapter.launch_spec(Path("/m"), "Org/Name", 1234, ["--x"])
 print(json.dumps(sorted(m for m in ("vllm", "transformers", "torch") if m in sys.modules)))
 """

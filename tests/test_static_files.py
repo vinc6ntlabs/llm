@@ -10,6 +10,7 @@ import pytest
 
 from llm_framework.config import CONFIG_KEYS, load_config
 from llm_framework.backends.base import split_backend_args
+from llm_framework.model_naming import validate_profile_name
 from tests.conftest import PROJECT_ROOT, child_env
 
 ENV_EXAMPLE = PROJECT_ROOT / "configs/.env.example"
@@ -339,8 +340,10 @@ def test_readme_mentions_every_config_item():
 @pytest.mark.parametrize("path", sorted((PROJECT_ROOT / "configs").glob(".env*")),
                          ids=lambda path: path.name)
 def test_config_profiles_have_no_token_and_valid_arguments(path):
-    """验证 1.7、1.8、3.10：共享配置不含令牌，且可读取并正确拆分后端参数。"""
+    """验证 1.7、1.8、3.10：共享配置不含令牌、参数可正确拆分，且非豁免模板严格遵守 RFC-0001 命名规范。"""
     cfg = load_config(path, {})
     if cfg.hf_token:
         raise AssertionError(f"{path.name} contains HF_TOKEN")
     split_backend_args(cfg.backend_args)
+    if path.name != ".env.example" and ".bak" not in path.name:
+        validate_profile_name(path.name[len(".env."):], cfg.backend, cfg.backend_args)

@@ -18,9 +18,9 @@ models:
       context_window: ${LOCAL_LLM_CONTEXT_WINDOW}
       max_tokens: ${LOCAL_LLM_MAX_TOKENS}
       reasoning: true
-      input: ["text", "image"]
+      input: "${LOCAL_LLM_INPUT}"
       thinking_level_map:
-        off: "none"
+        "off": "none"
         minimal: "low"
         low: "low"
         medium: "medium"
