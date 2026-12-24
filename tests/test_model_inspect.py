@@ -54,7 +54,7 @@ def test_inspect_llama_and_muse_params():
             "--model Qwen3.8-27B-GSQ-RCO-IQ3_XXS-mtp.gguf -c 196608 -np 1 -ngl 99 "
             "--mmproj-url https://example.com/mmproj-Qwen3.8-27B-BF16.gguf --no-mmproj-offload "
             "-fa on -ctk q4_0 -ctv q4_0 --spec-type draft-mtp --spec-draft-n-max 3 "
-            "--temp 0.6 --top-p 0.95 --top-k 20 --reasoning-effort low --reasoning-budget 2048"
+            "--temp 0.6 --top-p 0.95 --top-k 20 --reasoning on --reasoning-effort low --no-reasoning-preserve --reasoning-budget 2048"
         ),
     )
     assert llama.context_window == 196608
@@ -64,6 +64,8 @@ def test_inspect_llama_and_muse_params():
     assert "CPU 驻留" in llama.vision
     assert "不支持动态视频" in llama.dynamic_video
     assert "temp=0.6" in llama.sampling
+    assert "reasoning=on" in llama.reasoning
+    assert "preserve=off" in llama.reasoning
     assert "budget=2048" in llama.reasoning
 
     muse = inspect_model_params(

@@ -5,6 +5,10 @@ models:
     litellm_params:
       model: gemini/gemini-4-neon
       api_key: os.environ/GEMINI_API_KEY
+      # Use thinking.type=enabled instead of top-level reasoning_effort so Anthropic clients
+      # sending thinking.budget_tokens do not trigger LiteLLM's thinking_budget vs thinking_level conflict.
+      thinking:
+        type: enabled
     meta:
       display_name: "Gemini 4 Neon"
       context_window: 1048576
@@ -22,6 +26,8 @@ models:
     litellm_params:
       model: gemini/gemini-helium
       api_key: os.environ/GEMINI_API_KEY
+      thinking:
+        type: enabled
     meta:
       display_name: "Gemini Helium"
       context_window: 1048576

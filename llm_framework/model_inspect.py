@@ -297,6 +297,8 @@ def inspect_model_params(
     # Reasoning
     reas_parts: list[str] = []
     for flag, label in (
+        ("--reasoning", "reasoning"),
+        ("-rea", "reasoning"),
         ("--reasoning-effort", "effort"),
         ("--reasoning-budget", "budget"),
         ("--reasoning-parser", "parser"),
@@ -304,6 +306,8 @@ def inspect_model_params(
         val = flag_value(tokens, flag)
         if val is not None:
             reas_parts.append(f"{label}={val}")
+    if _has_flag(tokens, "--no-reasoning-preserve"):
+        reas_parts.append("preserve=off")
     if _has_flag(tokens, "--jinja"):
         reas_parts.append("jinja=on")
     reas_text = "，".join(reas_parts) if reas_parts else "默认"

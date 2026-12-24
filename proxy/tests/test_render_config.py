@@ -391,7 +391,12 @@ class RenderConfigTests(unittest.TestCase):
     def test_repo_config_loads_without_errors(self) -> None:
         res_llama = render_config.render(
             PROXY_DIR,
-            environ={"LOCAL_LLM_MODEL": "demo/model", "LOCAL_LLM_BACKEND": "llama", "LITELLM_MASTER_KEY": "sk-local-demo"},
+            environ={
+                "LOCAL_LLM_MODEL": "demo/model",
+                "LOCAL_LLM_BACKEND": "llama",
+                "LITELLM_MASTER_KEY": "sk-local-demo",
+                "GEMINI_API_KEY": "AIza-demo-key",
+            },
             write_files=False,
         )
         self.assertGreaterEqual(res_llama["metadata"]["enabledCount"], 1)
@@ -402,6 +407,22 @@ class RenderConfigTests(unittest.TestCase):
         # Qwen3.8 Jinja template accepts xhigh/medium/low (rejects "high"): Pi high must map to xhigh, never medium.
         self.assertEqual(llama_meta["thinkingLevelMap"]["high"], "xhigh")
         self.assertEqual(llama_meta["thinkingLevelMap"]["xhigh"], "xhigh")
+        llama_entry = next(
+            m for m in res_llama["runtime_litellm"]["model_list"] if m["model_name"] == "local-llm"
+        )
+        # Never inject top-level reasoning_effort into litellm_params: LiteLLM's Anthropic adapter
+        # turns it into "high", which Qwen3.8's Jinja template rejects with HTTP 500.
+        self.assertNotIn("reasoning_effort", llama_entry["litellm_params"])
+        self.assertIs(
+            llama_entry["litellm_params"]["extra_body"]["chat_template_kwargs"]["enable_thinking"],
+            True,
+        )
+        for gem_name in ("gemini-4-neon", "gemini-helium"):
+            gem_entry = next(
+                m for m in res_llama["runtime_litellm"]["model_list"] if m["model_name"] == gem_name
+            )
+            self.assertNotIn("reasoning_effort", gem_entry["litellm_params"])
+            self.assertEqual(gem_entry["litellm_params"]["thinking"], {"type": "enabled"})
 
         res_basalt = render_config.render(
             PROXY_DIR,
@@ -412,6 +433,14 @@ class RenderConfigTests(unittest.TestCase):
         # Muse-Glimmer Option A: Pi default high maps to xhigh (512) matching --reasoning-effort xhigh.
         self.assertEqual(basalt_meta["thinkingLevelMap"]["high"], "xhigh")
         self.assertEqual(basalt_meta["thinkingLevelMap"]["xhigh"], "xhigh")
+        basalt_entry = next(
+            m for m in res_basalt["runtime_litellm"]["model_list"] if m["model_name"] == "local-llm"
+        )
+        self.assertNotIn("reasoning_effort", basalt_entry["litellm_params"])
+        self.assertEqual(
+            basalt_entry["litellm_params"]["extra_body"],
+            {"chat_template_kwargs": {"enable_thinking": True}},
+        )
 
 
 if __name__ == "__main__":

@@ -289,7 +289,16 @@ def render(proxy_dir: Path, environ: dict[str, str] | None = None,
         if model_name == "local-llm" and env.get("LOCAL_LLM_BACKEND") in ("muse", "basalt"):
             extra = expanded_params.get("extra_body")
             if isinstance(extra, dict):
-                extra.pop("chat_template_kwargs", None)
+                if env.get("LOCAL_LLM_BACKEND") == "basalt":
+                    ctk = extra.get("chat_template_kwargs")
+                    if isinstance(ctk, dict):
+                        ctk.pop("preserve_thinking", None)
+                        if not ctk:
+                            extra.pop("chat_template_kwargs", None)
+                    else:
+                        extra.pop("chat_template_kwargs", None)
+                else:
+                    extra.pop("chat_template_kwargs", None)
                 extra.pop("repeat_penalty", None)
                 extra.pop("top_k", None)
                 if not extra:
