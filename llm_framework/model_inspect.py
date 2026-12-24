@@ -145,10 +145,12 @@ def inspect_model_params(
         max_tokens_source = "proxy/.env LOCAL_LLM_MAX_TOKENS 覆盖"
     else:
         eff_ctx = ctx_val or 131072
-        cap = 262144 if low_backend == "basalt" else 65536
+        cap = 262144 if low_backend in ("basalt", "llama") else 65536
         max_tokens = min(eff_ctx, cap)
         if low_backend == "basalt":
             max_tokens_source = "代理/Pi 上限（Basalt 引擎按剩余上下文动态放行）"
+        elif low_backend == "llama":
+            max_tokens_source = "代理/Pi 上限（llama.cpp 按剩余上下文自动截断）"
         else:
             max_tokens_source = "代理/Pi 自动推导（min(ctx, 64K)）"
 

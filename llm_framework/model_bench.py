@@ -155,6 +155,21 @@ def pick_standard_ctx_targets(context_window: int | None) -> list[tuple[str, int
     return targets
 
 
+def pick_burst_target_tokens(context_window: int | None) -> int:
+    """Compute the max-context prompt target for 5-turn stability_burst from configured context_window.
+
+    Leaves safe headroom for 5 turns of prompts/replies (~1,500 tokens) plus framing and calibration drift.
+    """
+    ctx = context_window or 32768
+    reserve = max(2560, min(4096, ctx // 64))
+    return max(2048, ctx - reserve)
+
+
+def _build_filler_doc(target_tokens: int, tokens_per_line: float) -> str:
+    n_lines = max(60, int(max(target_tokens - 300, 1000) / max(tokens_per_line, 1.0)))
+    return "".join(_make_log_line(i) for i in range(n_lines))
+
+
 def pick_stress_target_tokens(context_window: int | None, requested: int | None = None) -> int:
     """Resolve sustained multi-turn stress target tokens within the active model's context budget."""
     ctx = context_window or 65536
@@ -621,44 +636,73 @@ def run_benchmark(
                 report["tests"][key] = {"ok": False, "error": str(exc)}
             _log_step_result(progress_stream, report["tests"][key])
 
-        # 7. 5-request stability burst
+        # 7. 5-request stability burst at maximum configured context
         step += 1
-        _emit(progress_stream, f"[{step}/{steps_total}] 连续 5 轮稳定性突发测试...")
+        burst_target = pick_burst_target_tokens(context_window)
+        _emit(
+            progress_stream,
+            f"[{step}/{steps_total}] 连续 5 轮最大上下文稳定性突发测试 (配置上下文={context_window or 32768:,}, 目标~{burst_target:,} tokens)...",
+        )
+        burst_doc = _build_filler_doc(burst_target, tpl)
         burst_prompts = [
-            "Explain Python GIL in 2 concise sentences.",
+            "Based on the log context above, explain Python GIL in 2 concise sentences.",
             "Return a JSON object with keys 'status':'ok' and 'count':3.",
             "List 3 Linux commands to inspect GPU memory.",
             "What is 17 * 23? Answer with the number only.",
             "Write a 1-line bash command to count lines in a file.",
         ]
+        burst_messages: list[dict[str, Any]] = []
         burst_runs: list[dict[str, Any]] = []
+        burst_timeout = max(360.0, burst_target / 400.0)
         for idx, prompt in enumerate(burst_prompts, 1):
+            user_content = (burst_doc + "\n" + prompt) if idx == 1 else prompt
+            burst_messages.append({"role": "user", "content": user_content})
             try:
                 payload = {
                     "model": model_id,
-                    "messages": [{"role": "user", "content": prompt}],
+                    "messages": burst_messages,
                     "max_tokens": 256,
                 }
                 if effort_low:
                     payload["reasoning_effort"] = effort_low
-                rb = stream_chat(local_base_url, payload, timeout=120.0)
+                rb = stream_chat(local_base_url, payload, timeout=burst_timeout)
+                loop = detect_loop(rb["content"])
+                ok_run = (
+                    rb["completion_tokens"] > 0
+                    and rb["finish_reason"] in ("stop", "length")
+                    and not loop
+                )
                 burst_runs.append({
                     "run": idx,
-                    "ok": rb["completion_tokens"] > 0 and rb["finish_reason"] in ("stop", "length"),
+                    "ok": ok_run,
+                    "prompt_tokens": rb["prompt_tokens"],
+                    "cached_tokens": rb["cached_tokens"],
                     "ttft_s": rb["ttft_s"],
+                    "prefill_tps": rb["prefill_tps"],
                     "decode_tps": rb["decode_tps"],
                     "completion_tokens": rb["completion_tokens"],
                     "finish_reason": rb["finish_reason"],
+                    "loop_detected": loop,
                 })
+                burst_messages.append({"role": "assistant", "content": rb["content"] or "OK"})
             except Exception as exc:
                 burst_runs.append({"run": idx, "ok": False, "error": str(exc)})
+                burst_messages.pop()
+        max_burst_prompt = max((r.get("prompt_tokens", 0) for r in burst_runs), default=0)
         report["tests"]["stability_burst"] = {
             "ok": all(r["ok"] for r in burst_runs),
+            "target_tokens": burst_target,
+            "max_prompt_tokens": max_burst_prompt,
+            "gpu_after": gpu_fn(),
             "runs": burst_runs,
         }
         ok_cnt = sum(1 for r in burst_runs if r["ok"])
         avg_tps = sum(r.get("decode_tps", 0.0) for r in burst_runs if r["ok"]) / max(ok_cnt, 1)
-        _emit(progress_stream, f"  -> {'PASS' if report['tests']['stability_burst']['ok'] else 'FAIL'} | {ok_cnt}/{len(burst_runs)} ok, avg_decode={avg_tps:.1f} t/s")
+        _emit(
+            progress_stream,
+            f"  -> {'PASS' if report['tests']['stability_burst']['ok'] else 'FAIL'} | "
+            f"{ok_cnt}/{len(burst_runs)} ok, max_prompt={max_burst_prompt:,}t, avg_decode={avg_tps:.1f} t/s",
+        )
 
     # Final step: Proxy E2E (:4000 -> :8000) using Pi's mapped high reasoning_effort
     step += 1
@@ -942,7 +986,9 @@ def render_benchmark_summary(report: dict[str, Any]) -> str:
             ok_cnt = sum(1 for r in runs if r.get("ok"))
             avg_tps = sum(r.get("decode_tps", 0.0) for r in runs if r.get("ok")) / max(ok_cnt, 1)
             avg_ttft = sum(r.get("ttft_s", 0.0) for r in runs if r.get("ok")) / max(ok_cnt, 1)
-            detail = f"{ok_cnt}/{len(runs)} 成功 | avg_ttft={avg_ttft:.2f}s | avg_decode={avg_tps:.1f} t/s"
+            max_pt = int(res.get("max_prompt_tokens") or 0)
+            ctx_info = f" | max_prompt={max_pt:,}t" if max_pt else ""
+            detail = f"{ok_cnt}/{len(runs)} 成功{ctx_info} | avg_ttft={avg_ttft:.2f}s | avg_decode={avg_tps:.1f} t/s"
         elif "decode_tps" in res:
             cached = f" (cached={res['cached_tokens']})" if res.get("cached_tokens") else ""
             detail = (

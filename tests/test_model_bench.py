@@ -14,6 +14,7 @@ import pytest
 from llm_framework.model_bench import (
     detect_loop,
     make_test_png_data_uri,
+    pick_burst_target_tokens,
     pick_standard_ctx_targets,
     pick_stress_target_tokens,
     render_benchmark_summary,
@@ -222,6 +223,12 @@ def test_context_target_scaling_and_validation():
     assert [k for k, _, _ in t2m] == [k for k, _, _ in t1m] + ["long_ctx_2m"]
     assert t2m[-1][1] == 2097152 - 2048
 
+    assert pick_burst_target_tokens(262144) == 262144 - 4096
+    assert pick_burst_target_tokens(196608) == 196608 - 3072
+    assert pick_burst_target_tokens(98304) == 98304 - 2560
+    assert pick_burst_target_tokens(32768) == 32768 - 2560
+    assert pick_burst_target_tokens(16384) == 16384 - 2560
+
     assert pick_stress_target_tokens(262144) == 208896
     assert pick_stress_target_tokens(196608) == 155648
     assert pick_stress_target_tokens(98304) == 77824
@@ -293,6 +300,9 @@ def test_cli_test_standard_and_proxy_effort_mapping(tmp_path: Path, capsys):
         assert saved["tests"]["proxy_e2e"]["reasoning_effort_sent"] == "xhigh"
         assert saved["tests"]["vision_multimodal"]["ok"] is True
         assert saved["tests"]["stability_burst"]["ok"] is True
+        assert saved["tests"]["stability_burst"]["target_tokens"] == pick_burst_target_tokens(16384)
+        assert saved["tests"]["stability_burst"]["max_prompt_tokens"] >= 10000
+        assert all(r["prompt_tokens"] >= 10000 for r in saved["tests"]["stability_burst"]["runs"])
         # Proxy server received mapped 'xhigh', never raw 'high'
         assert any(r.get("reasoning_effort") == "xhigh" for r in proxy_srv.requests)
 

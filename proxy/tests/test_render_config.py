@@ -112,8 +112,9 @@ class RenderConfigTests(unittest.TestCase):
             "\n".join(
                 [
                     "MODEL_ID=ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF",
+                    "BACKEND=llama",
                     "PORT=8123",
-                    'BACKEND_ARGS="-c 196608 -b 2048 --flash-attn on"',
+                    'BACKEND_ARGS="-c 98304 -b 1024 --flash-attn on"',
                 ]
             )
             + "\n",
@@ -132,7 +133,8 @@ class RenderConfigTests(unittest.TestCase):
         self.assertEqual(local["model_name"], "local-llm")
         self.assertEqual(local["litellm_params"]["model"], "hosted_vllm/ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF")
         self.assertEqual(local["litellm_params"]["api_base"], "http://127.0.0.1:8123/v1")
-        self.assertEqual(local["model_info"]["max_input_tokens"], 196608)
+        self.assertEqual(local["model_info"]["max_input_tokens"], 98304)
+        self.assertEqual(local["model_info"]["max_output_tokens"], 98304)
 
         # opus must visibly fall back to local-llm with explicit reason.
         opus_note = next(a for a in meta["aliases"] if a["alias"] == "opus")

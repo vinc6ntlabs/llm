@@ -58,7 +58,7 @@ def test_inspect_llama_and_muse_params():
         ),
     )
     assert llama.context_window == 196608
-    assert llama.max_tokens == 65536
+    assert llama.max_tokens == 196608
     assert "draft-mtp" in llama.speculative
     assert llama.kv_short == "q4_0"
     assert "CPU 驻留" in llama.vision

@@ -109,9 +109,9 @@ def build_effective_env(proxy_dir: Path, environ: dict[str, str] | None = None,
             ctx_int = int(env["LOCAL_LLM_CONTEXT_WINDOW"])
         except ValueError:
             ctx_int = _DEFAULT_CTX
-        # Basalt supports --fit-max-tokens and long single-turn generation up to 256K;
-        # keep 64K cap for other backends.
-        max_cap = 262144 if env.get("LOCAL_LLM_BACKEND") == "basalt" else 65536
+        # Basalt (--fit-max-tokens) and llama.cpp both clamp generation safely to remaining context,
+        # so allow single-turn output up to min(ctx, 256K); keep 64K cap for other backends.
+        max_cap = 262144 if env.get("LOCAL_LLM_BACKEND") in ("basalt", "llama") else 65536
         env["LOCAL_LLM_MAX_TOKENS"] = str(min(ctx_int, max_cap))
 
     if not is_usable_value(env.get("LOCAL_LLM_INPUT")):
