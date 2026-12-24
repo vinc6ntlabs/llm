@@ -25,6 +25,7 @@ from typing import Sequence
 from llm_framework import redact
 from llm_framework.config import PROJECT_ROOT, Config, load_config, parse_env_text
 from llm_framework.downloader import _repo_dir, ensure_model, find_complete_copy
+from llm_framework.model_bench import render_benchmark_summary, run_benchmark
 from llm_framework.model_inspect import (
     fmt_tokens_short,
     inspect_model_params,
@@ -54,6 +55,7 @@ PUBLIC_SUBCOMMANDS = (
     "logs",
     "cancel",
     "switch",
+    "test",
     "use",
     "pi-bind",
     "completion",
@@ -1297,6 +1299,104 @@ def cmd_use(root: Path, proxy_args: Sequence[str]) -> int:
     return res.returncode
 
 
+def cmd_test(
+    root: Path,
+    query: str | None = None,
+    *,
+    mode: str = "standard",
+    target_tokens: int | None = None,
+    switch_first: bool = False,
+    skip_vision: bool = False,
+    skip_proxy: bool = False,
+    output_path: str | None = None,
+    as_json: bool = False,
+) -> int:
+    """Run model stability and performance benchmarks against a running local model."""
+    if query:
+        prof = resolve_profile(root, query)
+        model_id = prof.model_id
+        backend = prof.backend
+        backend_args = prof.backend_args
+        port = prof.port
+        profile_name: str | None = prof.name
+        live_models = _probe_local_models(port)
+        if not live_models or model_id not in live_models:
+            if switch_first:
+                rc = cmd_switch(root, prof.name)
+                if rc != 0:
+                    return rc
+            else:
+                running_desc = f"当前运行中：{', '.join(live_models)}" if live_models else f"端口 {port} 未运行服务"
+                raise ModelCliError(
+                    f"模型 {prof.name} ({model_id}) 未就绪（{running_desc}）；"
+                    f"请先执行 `./model.sh switch {prof.name}`，或追加 `--switch` 自动切换后测试。"
+                )
+    else:
+        env_path = root / ".env"
+        if not env_path.is_file():
+            raise ModelCliError("未找到根目录 .env；请先执行 `./model.sh switch <配置名>` 启动模型。")
+        cfg = load_config(env_path, {})
+        model_id = cfg.model_id
+        backend = cfg.backend
+        backend_args = cfg.backend_args
+        port = cfg.port_number
+        profile_name = None
+        for prof in list_profiles(root):
+            if prof.model_id == model_id and prof.backend == backend:
+                profile_name = prof.name
+                break
+        live_models = _probe_local_models(port)
+        if not live_models:
+            raise ModelCliError(
+                f"当前本地推理服务未运行（http://127.0.0.1:{port}/v1 无响应）；"
+                "请先执行 `./start.sh` 或 `./model.sh switch <配置名>`。"
+            )
+        if model_id not in live_models:
+            model_id = live_models[0]
+
+    params = inspect_model_params(
+        profile=profile_name,
+        model_id=model_id,
+        backend=backend,
+        backend_args=backend_args,
+        port=port,
+        root=root,
+    )
+    supports_vision = params.vision.startswith("开启")
+    local_base = f"http://127.0.0.1:{port}/v1"
+
+    try:
+        report = run_benchmark(
+            root=root,
+            model_id=model_id,
+            backend=backend,
+            local_base_url=local_base,
+            context_window=params.context_window,
+            supports_vision=supports_vision,
+            mode=mode,
+            target_tokens=target_tokens,
+            skip_vision=skip_vision,
+            skip_proxy=skip_proxy,
+            progress_stream=sys.stderr if as_json else sys.stdout,
+        )
+    except ValueError as exc:
+        raise ModelCliError(str(exc)) from exc
+
+    if output_path:
+        out = Path(output_path)
+        if not out.is_absolute():
+            out = root / out
+        _atomic_write(out, json.dumps(report, indent=2, ensure_ascii=False) + "\n", mode=0o644)
+        if not as_json:
+            print(f"{_PREFIX}已保存测试报告 JSON：{out}")
+
+    if as_json:
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+    else:
+        print(render_benchmark_summary(report), end="")
+    return 0 if report.get("all_passed") else 1
+
+
 def bind_pi_default_to_proxy(settings_path: Path | None = None) -> tuple[bool, Path | None]:
     """Point Pi's defaultProvider/defaultModel permanently to proxy/default."""
     target = settings_path or (Path.home() / ".pi" / "agent" / "settings.json")
@@ -1409,6 +1509,16 @@ _model_sh_complete() {{
         switch)
             if [[ "$cur" == -* ]]; then
                 COMPREPLY=( $(compgen -W "--allow-download --foreground --no-start --keep-proxy --timeout" -- "$cur") )
+            else
+                COMPREPLY=( $(compgen -W "$(_model_sh_profiles)" -- "$cur") )
+            fi
+            ;;
+        test)
+            case "$prev" in
+                --mode) COMPREPLY=( $(compgen -W "quick standard stress" -- "$cur") ); return 0 ;;
+            esac
+            if [[ "$cur" == -* ]]; then
+                COMPREPLY=( $(compgen -W "--mode --target-tokens --switch --skip-vision --skip-proxy --output --json" -- "$cur") )
             else
                 COMPREPLY=( $(compgen -W "$(_model_sh_profiles)" -- "$cur") )
             fi
@@ -1533,6 +1643,24 @@ def main(argv: Sequence[str] | None = None, *, root: Path = PROJECT_ROOT) -> int
     p_sw.add_argument("--keep-proxy", action="store_true", help="不修改 proxy 默认别名")
     p_sw.add_argument("--timeout", type=float, default=180.0, help="等待本地服务就绪超时秒数")
 
+    p_test = sub.add_parser(
+        "test",
+        help="测试当前或指定本地模型的稳定性与性能（支持 quick / standard / stress 三档压测）",
+    )
+    p_test.add_argument("name", nargs="?", help="可选：模型配置名或关键字（留空时测试当前运行中的模型）")
+    p_test.add_argument(
+        "--mode",
+        choices=("quick", "standard", "stress"),
+        default="standard",
+        help="测试档位：quick（快速烟测）/ standard（默认，含视觉+长上下文召回+5轮突发）/ stress（高上下文持续多轮 KV 压测）",
+    )
+    p_test.add_argument("--target-tokens", type=int, help="stress 模式下指定压测上下文 token 数（默认按配置上下文 80%% 自动适配）")
+    p_test.add_argument("--switch", dest="switch_first", action="store_true", help="指定模型未运行时自动先执行切换启动再测试")
+    p_test.add_argument("--skip-vision", action="store_true", help="跳过多模态视觉测试")
+    p_test.add_argument("--skip-proxy", action="store_true", help="跳过统一代理 (:4000) 端到端测试")
+    p_test.add_argument("--output", dest="output_path", help="将完整 JSON 测试报告保存到指定路径")
+    p_test.add_argument("--json", dest="as_json", action="store_true", help="以 JSON 输出完整测试结果")
+
     p_use = sub.add_parser("use", help="切换 proxy 路由（透传参数给 ./proxy/switch.sh，如 local-llm / gemini-helium）")
     p_use.add_argument("proxy_args", nargs=argparse.REMAINDER)
 
@@ -1597,6 +1725,18 @@ def main(argv: Sequence[str] | None = None, *, root: Path = PROJECT_ROOT) -> int
                 no_start=args.no_start,
                 keep_proxy=args.keep_proxy,
                 timeout_s=args.timeout,
+            )
+        if cmd == "test":
+            return cmd_test(
+                root,
+                args.name,
+                mode=args.mode,
+                target_tokens=args.target_tokens,
+                switch_first=args.switch_first,
+                skip_vision=args.skip_vision,
+                skip_proxy=args.skip_proxy,
+                output_path=args.output_path,
+                as_json=args.as_json,
             )
         if cmd == "use":
             return cmd_use(root, args.proxy_args)

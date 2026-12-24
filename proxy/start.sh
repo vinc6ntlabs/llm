@@ -36,6 +36,10 @@ fi
 render_runtime_config --quiet
 
 if [ "$FOREGROUND" -eq 1 ]; then
+  # Use bundled cost map and disable telemetry so startup never stalls on outbound network calls.
+  export LITELLM_LOCAL_MODEL_COST_MAP="${LITELLM_LOCAL_MODEL_COST_MAP:-True}"
+  export DO_NOT_TRACK="${DO_NOT_TRACK:-1}"
+  export SCARF_NO_ANALYTICS="${SCARF_NO_ANALYTICS:-True}"
   exec "$VENV_DIR/bin/litellm" \
     --config "$RUNTIME_CONFIG" \
     --host "$PROXY_HOST" \
@@ -48,11 +52,12 @@ if [ ! -f "$SERVICE_FILE" ]; then
 fi
 
 systemctl --user start "$SERVICE_NAME"
-echo "[start] 正在等待代理就绪（通常约 5 秒）..."
-if wait_ready 30; then
+READY_TIMEOUT="${PROXY_READY_TIMEOUT:-120}"
+echo "[start] 正在等待代理就绪（通常约 5-15 秒，高负载下最长等待 ${READY_TIMEOUT} 秒）..."
+if wait_ready "$READY_TIMEOUT"; then
   "$PROXY_DIR/status.sh"
 else
-  echo "[start] 代理未在预期时间内就绪，最近日志：" >&2
+  echo "[start] 代理未在 ${READY_TIMEOUT} 秒内就绪，最近日志：" >&2
   journalctl --user -u "$SERVICE_NAME" -n 30 --no-pager >&2 || true
   exit 1
 fi

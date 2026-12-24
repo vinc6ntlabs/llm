@@ -51,19 +51,25 @@ render_runtime_config() {
 }
 
 wait_ready() {
-  local timeout="${1:-30}"
+  local timeout="${1:-${PROXY_READY_TIMEOUT:-120}}"
   local url="http://${PROXY_HOST}:${PROXY_PORT}/health/liveliness"
-  local i
-  for i in $(seq 1 "$timeout"); do
+  local deadline=$((SECONDS + timeout))
+  local started=$SECONDS
+  local noticed=0
+  while [ "$SECONDS" -lt "$deadline" ]; do
     if curl --noproxy '*' -fsS --max-time 2 "$url" >/dev/null 2>&1; then
       return 0
     fi
     if ! systemctl --user is-active --quiet "$SERVICE_NAME" 2>/dev/null; then
       return 1
     fi
+    if [ "$noticed" -eq 0 ] && [ $((SECONDS - started)) -ge 15 ]; then
+      echo "[proxy] 仍在等待代理就绪（已等待 $((SECONDS - started))s / 上限 ${timeout}s，高负载下 LiteLLM 加载较慢属正常）..." >&2
+      noticed=1
+    fi
     sleep 1
   done
-  return 1
+  curl --noproxy '*' -fsS --max-time 2 "$url" >/dev/null 2>&1
 }
 
 set_env_kv() {

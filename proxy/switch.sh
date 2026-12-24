@@ -35,12 +35,13 @@ if [ -n "${LITELLM_MASTER_KEY:-}" ] && [ ! -f "$PI_EXT_FILE" ]; then
 fi
 
 if systemctl --user is-active --quiet "$SERVICE_NAME" 2>/dev/null; then
+  READY_TIMEOUT="${PROXY_READY_TIMEOUT:-120}"
   echo "[switch] 正在重启 $SERVICE_NAME 使新路由生效..."
   systemctl --user restart "$SERVICE_NAME"
-  if wait_ready 30; then
+  if wait_ready "$READY_TIMEOUT"; then
     echo "[switch] 代理已就绪；Claude Code / Pi 无需改配置即可直接使用新模型。"
   else
-    echo "[switch] 代理重启超时，请查看日志: ./status.sh --logs" >&2
+    echo "[switch] 代理重启超时（>${READY_TIMEOUT}s），请查看日志: $PROXY_DIR/status.sh --logs" >&2
     exit 1
   fi
 else

@@ -1,6 +1,6 @@
 # Basalt backend (`Muse-Glimmer-1.5-30B-Unbound` STQ + Pinned-RAM Embedding Offload)
 
-Use `BACKEND=basalt` for the native [`jesdga95/basalt`](https://github.com/jesdga95/basalt) inference engine and `.basalt` model packs — configured for **`nokeepai/Muse-Glimmer-1.5-30B-Unbound-Basalt`** (`3.00bpw / Attn3.50`) on 16 GB NVIDIA Blackwell GPUs with **Pinned-RAM `token_embd` offload**, **320K context** (`256K` `maxTokens`), **NVFP4 KV cache**, **DFlash-2**, and **dynamic vision**.
+Use `BACKEND=basalt` for the native [`jesdga95/basalt`](https://github.com/jesdga95/basalt) inference engine and `.basalt` model packs — configured for **`nokeepai/Muse-Glimmer-1.5-30B-Unbound-Basalt`** (`3.00bpw / Attn3.50`) on 16 GB NVIDIA Blackwell GPUs with **Pinned-RAM `token_embd` offload**, **192K context** (`192K` `maxTokens`), **INT8 KV cache** (`--kv int8`, officially recommended to preserve STQ fidelity), **DFlash-2**, and **dynamic vision**.
 
 The framework reuses the same Hugging Face downloader, OpenAI-compatible proxy (`Service`), `/health` readiness check (`--health-loading 503`), and `stop.sh` process cleanup.
 
@@ -31,30 +31,31 @@ Optional environment overrides:
 - `BASALT_BUILD_JOBS` (default `4`)
 - `BASALT_MODELS` (default `museglimmer`)
 
-## Configure, background-download, and switch (320K context / 256K maxTokens)
+## Configure, background-download, switch, and benchmark (192K context / INT8 KV)
 
 Profile: [configs/.env.basalt-30b-dflash2](../../configs/.env.basalt-30b-dflash2)（遵循 [RFC-0001](rfc-0001-model-naming.md)）
 
 - **Model pack**: `nokeepai/Muse-Glimmer-1.5-30B-Unbound-Basalt` → `Muse-Glimmer-1.5-30B-Unbound-STQ-3.00bpw-Attn3.50.basalt` (`13.86 GiB` single file, SHA256 prefix `027bad91`: natively Unbound BF16-abliterated weights quantized directly to Dense STQ `PAIR1` `3.00bpw / Attn3.50`, bundling the 50-layer ViT-G/14 vision tower and Meta's NVFP4 DFlash-2 drafter).
-- **Recommended sampling** (per model card): `temperature=1.0`, `top_p=0.95`, `top_k=64`.
+- **Recommended sampling** (per model card): `temperature=1.0`, `top_p=0.95`, `top_k=64` (Basalt defaults; `proxy/render_config.py` strips Qwen's `top_k=20` automatically).
+- **Reasoning effort**: Muse-Glimmer uses nonlinear reasoning strengths (`low=8`, `medium=32`, `high=256`, `xhigh=512`). The server defaults to `--reasoning-effort high` (256), and `proxy/render_config.py` maps Pi's `high -> high` (256) and `xhigh -> xhigh` (512).
 - **Key runtime flags**:
-  - `--max-context 327680` (320K context; proxy & Pi expose `maxTokens = 262144` / 256K)
-  - `--kv nvfp4` (4-bit global KV cache: `3.7 KiB/token` across 13 global layers → ~1.14 GiB at 320K)
+  - `--max-context 196608` (192K context; proxy & Pi expose `maxTokens = 196608` / 192K)
+  - `--kv int8` (8-bit KV cache: `6.9 KiB/token` across 13 global layers → ~1.32 GiB at 192K; Basalt docs recommend `--kv int8` over `--kv nvfp4` to preserve STQ fidelity with only `+0.0002` KLD vs `fp16`)
   - `--spec 16` (DFlash-2 speculative decoding)
   - `--vision dynamic --media-cache` (vision tower staged in pinned RAM; full image/video HTTP support)
   - `--vram-reserve-mib 384 --fit-max-tokens --reasoning-effort high`
 
-### Estimated VRAM budget on 16 GB RTX 5070 Ti (320K, Pinned-RAM `token_embd`, headless)
+### Measured VRAM budget on 16 GB RTX 5070 Ti (192K, `--kv int8`, Pinned-RAM `token_embd`, headless)
 
-| Component | Est. VRAM | Host Pinned RAM |
+| Component | Est. / Measured VRAM | Host Pinned RAM |
 | --- | ---: | ---: |
-| STQ `3.00bpw / Attn3.50` text weights + DFlash-2 drafter (`token_embd` offloaded) | ~11.73 GiB | — |
+| STQ `3.00bpw / Attn3.50` text weights + DFlash-2 drafter (`token_embd` offloaded) | ~11.50 GiB | — |
 | `token_embd.weight` (`NVFP4_PLANES`, mapped zero-copy) | **0 GiB (-722 MiB)** | ~0.70 GiB |
 | ViT-G/14 vision tower (`--vision dynamic`, staged in RAM, aliases prompt workspace) | ~0–0.20 GiB | ~1.61 GiB |
-| Runtime workspace + CUDA + 320K KV Cache (`--kv nvfp4`, ~1.14 GiB) | ~2.50–2.65 GiB | — |
-| **Total GPU usage** | **~14.8–15.0 GiB** (~0.5–0.7 GiB headroom on headless 16 GB card; lower `--max-context` to `262144` if desktop `gdm3` is running) | ~2.31 GiB |
+| Runtime workspace + CUDA + elastic 192K KV Cache (`--kv int8`, ~1.32 GiB full) | ~1.5–2.8 GiB | — |
+| **Total GPU usage** | **~13.1 GiB idle / ~14.4 GiB at full 192K** (~1.5–2.8 GiB headroom on headless 16 GB card; for 256K–320K long-context trading KV accuracy, switch `--kv int8` → `--kv nvfp4`) | ~2.31 GiB |
 
-### Background download, parameter inspection, and zero-edit Pi switching
+### Background download, parameter inspection, zero-edit Pi switching, and benchmarking
 
 ```bash
 ./model.sh list                         # List all supported local/proxy models, ctx, maxTokens & cache status
@@ -62,8 +63,9 @@ Profile: [configs/.env.basalt-30b-dflash2](../../configs/.env.basalt-30b-dflash2
 ./model.sh download basalt-30b-dflash2  # Background download (13.86 GiB, resumes automatically)
 ./model.sh status basalt-30b-dflash2    # Check progress on disk
 ./model.sh pi-bind                      # One-time: bind Pi default to proxy/default
-./model.sh switch basalt-30b-dflash2    # Switch root .env, start basalt, and auto-refresh proxy (320K + 256K maxTokens + multimodal)
+./model.sh switch basalt-30b-dflash2    # Switch root .env, start basalt, and auto-refresh proxy (192K + INT8 KV + multimodal)
 ./model.sh show                         # Verify active .env parameters, live service status, and proxy routing
+./model.sh test                         # Run stability & performance benchmark (supports --mode quick|standard|stress)
 ```
 
-See [model-cli.md](model-cli.md) for the complete `./model.sh` command reference (including `./model.sh search`).
+See [model-cli.md](model-cli.md) for the complete `./model.sh` command reference (including `./model.sh search` and `./model.sh test`).

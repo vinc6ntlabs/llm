@@ -102,7 +102,7 @@ cp .env.example .env && chmod 600 .env
 
 ### 本地模型自动联动
 
-`providers/local.yaml` 默认自动读取仓库根目录 `.env` 的 `MODEL_ID`、`PORT`、`BACKEND` 和 `BACKEND_ARGS` 中的上下文长度（`-c` / `--ctx` / `--ctx-size` / `--max-model-len` / `--max-context`），并自动适配多模态能力与单轮最大输出上限（`basalt` 最高 `256K`，其余本地后端默认 `min(ctx, 64K)`）。推荐使用仓库根目录的 `./model.sh list`、`./model.sh show` 与 `./model.sh switch <模型名>`（详见 [`../docs/spec/model-cli.md`](../docs/spec/model-cli.md)），切换本地模型后会自动刷新并重启代理；若手动修改 `.env` 并重启 `./start.sh`，只需执行 `./proxy/switch.sh` 刷新即可。如需指向另一台机器或固定模型，可在 `proxy/.env` 中设置 `LOCAL_LLM_BASE_URL`、`LOCAL_LLM_MODEL` 或 `LOCAL_LLM_MAX_TOKENS` 覆盖。
+`providers/local.yaml` 默认自动读取仓库根目录 `.env` 的 `MODEL_ID`、`PORT`、`BACKEND` 和 `BACKEND_ARGS` 中的上下文长度（`-c` / `--ctx` / `--ctx-size` / `--max-model-len` / `--max-context`），并自动适配多模态能力、单轮最大输出上限（`basalt` 最高 `256K`，其余本地后端默认 `min(ctx, 64K)`）及思考档位映射（`llama` / Qwen3.8 将 `high` 映射为模板默认的 `xhigh` 避免 500 报错，`basalt` / Muse-Glimmer 自动映射为 `high` = 256、`xhigh` = 512，且自动剔除仅适用于 Qwen 的 `top_k=20`）。推荐使用仓库根目录的 `./model.sh list`、`./model.sh show`、`./model.sh switch <模型名>` 与 `./model.sh test`（详见 [`../docs/spec/model-cli.md`](../docs/spec/model-cli.md)），切换本地模型后会自动刷新并重启代理；若手动修改 `.env` 并重启 `./start.sh`，只需执行 `./proxy/switch.sh` 刷新即可。如需指向另一台机器或固定模型，可在 `proxy/.env` 中设置 `LOCAL_LLM_BASE_URL`、`LOCAL_LLM_MODEL` 或 `LOCAL_LLM_MAX_TOKENS` 覆盖。
 
 ## 不改 Harness 自由切换 LLM
 
@@ -175,6 +175,7 @@ wire_api = "chat"
 
 ## 常见问题与安全说明
 
+- **高负载下启动/重启较慢**：`./start.sh --foreground` 默认启用 `LITELLM_LOCAL_MODEL_COST_MAP=True`、`DO_NOT_TRACK=1`、`SCARF_NO_ANALYTICS=True`（跳过启动阶段外网成本表拉取与遥测）；`./start.sh` 与 `./switch.sh` 的就绪等待上限默认 `120` 秒（可通过环境变量 `PROXY_READY_TIMEOUT` 自定义），服务进程异常退出时仍会秒级快速失败。
 - **启动退出码 `78`**：没有任何可用模型（根目录 `.env` 无 `MODEL_ID` 且 `proxy/.env` 也未填任何云端 Key），或缺少 `LITELLM_MASTER_KEY`。请先运行 `./install.sh` 或 `./setup.sh`。
 - **端口冲突**：运行 `./setup.sh` 修改 `PROXY_PORT`（如 `4001`），会自动同步 Claude Code 与 Pi 配置。
 - **从旧 `claude-gemini-proxy` 升级**：`./install.sh` 与 `./start.sh` 会自动停用并清理旧的 `claude-gemini-proxy.service`，无缝迁移到 `llm-proxy.service`。

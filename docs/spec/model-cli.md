@@ -19,6 +19,7 @@
 | `./model.sh logs <名称> [-n 行数] [-f]` | 查看或实时跟踪指定模型的后台下载日志 |
 | `./model.sh cancel <名称>` | 取消运行中的后台下载任务（保留已下载分片，后续可断点续传） |
 | `./model.sh switch <名称> [选项]` | 备份 `.env` 并保留私有 `HF_TOKEN`/`HF_ENDPOINT`/`HF_HOME`，停止旧服务、启动新模型并自动刷新 `proxy/` 元数据 |
+| `./model.sh test [名称] [选项]` | 对当前运行或指定本地模型执行稳定性与性能基准测试（支持 `--mode quick\|standard\|stress`、`--target-tokens`、`--switch`、`--output`、`--json`） |
 | `./model.sh use <proxy参数...>` | 透传给 `./proxy/switch.sh` 切换逻辑别名（如 `local-llm`、`gemini-helium`、`--all gemini-4-neon`） |
 | `./model.sh pi-bind` | 一次性将 `~/.pi/agent/settings.json` 的默认模型绑定到 `proxy/default`，后续切模型与改上下文均无需修改 Pi 配置 |
 | `./model.sh completion [bash\|zsh] [--install]` | 输出或安装 `./model.sh` 的 Shell Tab 自动补全脚本（补全子命令、RFC-0001 模型名、选项、`@N` 搜索编号与代理模型） |
@@ -92,7 +93,17 @@
 ./model.sh use gemini-helium             # 保留本地服务，仅把代理 default 路由切到云端
 ```
 
-### 5. 开启 Tab 自动补全（Bash / Zsh）
+### 5. 模型稳定性与性能基准测试（`./model.sh test`）
+
+```bash
+./model.sh test                              # 默认 standard 模式：代码吞吐/推理数学/工具调用/多模态视觉/长上下文召回/5轮稳定性/代理端到端
+./model.sh test --mode quick                 # 快速烟测（约 15-30 秒：接口+代码+推理+工具+代理）
+./model.sh test --mode stress                # 高上下文持续多轮 KV 压测（自动按配置上下文 80% 标定，测 5%/50%/95% 深度召回+长输出+工具+显存回收）
+./model.sh test basalt-30b-dflash2 --switch  # 若目标模型未运行则自动切换启动后再测试
+./model.sh test --mode stress --target-tokens 131072 --output docs/test/custom-stress.json
+```
+
+### 6. 开启 Tab 自动补全（Bash / Zsh）
 
 ```bash
 # 一次性安装到当前用户的 bash-completion 目录（幂等）
@@ -103,8 +114,9 @@ source ~/.local/share/bash-completion/completions/model.sh
 ```
 
 开启后支持：
-- `./model.sh <Tab>`：补全全部公开子命令（`list`/`show`/`search`/`download`/`delete`/`status`/`logs`/`cancel`/`switch`/`use`/`pi-bind`/`completion`）。
-- `./model.sh switch <Tab>` / `show <Tab>` / `delete <Tab>`：自动补全 `configs/` 下全部 RFC-0001 模型名（跳过 `.env.example` 与 `*.bak`）。
+- `./model.sh <Tab>`：补全全部公开子命令（`list`/`show`/`search`/`download`/`delete`/`status`/`logs`/`cancel`/`switch`/`test`/`use`/`pi-bind`/`completion`）。
+- `./model.sh switch <Tab>` / `show <Tab>` / `test <Tab>` / `delete <Tab>`：自动补全 `configs/` 下全部 RFC-0001 模型名（跳过 `.env.example` 与 `*.bak`）。
+- `./model.sh test --mode <Tab>`：自动补全 `quick`、`standard`、`stress`。
 - `./model.sh download <Tab>`：同时补全模型名与最近搜索结果 `@1`、`@2`…。
 - `./model.sh search --backend <Tab>` / `./model.sh use <Tab>`：补全后端名与 `proxy/` 已启用模型名。
 - Zsh 用户可执行 `./model.sh completion zsh --install` 并在 `~/.zshrc` 中 `source ~/.zsh/completions/model.sh.zsh`。

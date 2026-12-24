@@ -107,6 +107,24 @@ def test_bash_completion_live_subcommands_profiles_flags_and_picks(tmp_path: Pat
         "--force",
         "--yes",
     ]
+    assert _bash_complete(script, tmp_path, ["./model.sh", "test", ""]) == [
+        "basalt-30b-dflash2",
+        "llama-9b-no",
+    ]
+    assert _bash_complete(script, tmp_path, ["./model.sh", "test", "--mode", ""]) == [
+        "quick",
+        "standard",
+        "stress",
+    ]
+    assert _bash_complete(script, tmp_path, ["./model.sh", "test", "--"]) == [
+        "--json",
+        "--mode",
+        "--output",
+        "--skip-proxy",
+        "--skip-vision",
+        "--switch",
+        "--target-tokens",
+    ]
 
 
 def test_install_completion_is_idempotent(tmp_path: Path):

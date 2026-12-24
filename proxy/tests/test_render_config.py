@@ -282,6 +282,12 @@ class RenderConfigTests(unittest.TestCase):
                                 "input": "${LOCAL_LLM_INPUT}",
                                 "context_window": "${LOCAL_LLM_CONTEXT_WINDOW}",
                                 "max_tokens": "${LOCAL_LLM_MAX_TOKENS}",
+                                "thinking_level_map": {
+                                    "off": "none",
+                                    "medium": "medium",
+                                    "high": "xhigh",
+                                    "xhigh": "xhigh",
+                                },
                             },
                         }
                     ]
@@ -338,6 +344,12 @@ class RenderConfigTests(unittest.TestCase):
                                 "input": "${LOCAL_LLM_INPUT}",
                                 "context_window": "${LOCAL_LLM_CONTEXT_WINDOW}",
                                 "max_tokens": "${LOCAL_LLM_MAX_TOKENS}",
+                                "thinking_level_map": {
+                                    "off": "none",
+                                    "medium": "medium",
+                                    "high": "xhigh",
+                                    "xhigh": "xhigh",
+                                },
                             },
                         }
                     ]
@@ -370,18 +382,34 @@ class RenderConfigTests(unittest.TestCase):
         self.assertEqual(local_meta["input"], ["text", "image"])
         self.assertEqual(local_meta["contextWindow"], 327680)
         self.assertEqual(local_meta["maxTokens"], 262144)
+        self.assertEqual(local_meta["thinkingLevelMap"]["high"], "high")
+        self.assertEqual(local_meta["thinkingLevelMap"]["xhigh"], "xhigh")
         self.assertNotIn("samplingParams", local_meta)
 
     def test_repo_config_loads_without_errors(self) -> None:
-        res = render_config.render(
+        res_llama = render_config.render(
             PROXY_DIR,
-            environ={"LOCAL_LLM_MODEL": "demo/model", "LITELLM_MASTER_KEY": "sk-local-demo"},
+            environ={"LOCAL_LLM_MODEL": "demo/model", "LOCAL_LLM_BACKEND": "llama", "LITELLM_MASTER_KEY": "sk-local-demo"},
             write_files=False,
         )
-        self.assertGreaterEqual(res["metadata"]["enabledCount"], 1)
-        aliases = res["runtime_litellm"]["router_settings"]["model_group_alias"]
+        self.assertGreaterEqual(res_llama["metadata"]["enabledCount"], 1)
+        aliases = res_llama["runtime_litellm"]["router_settings"]["model_group_alias"]
         for required in ("default", "opus", "sonnet", "haiku"):
             self.assertIn(required, aliases)
+        llama_meta = next(m for m in res_llama["metadata"]["models"] if m["id"] == "local-llm")
+        # Qwen3.8 Jinja template accepts xhigh/medium/low (rejects "high"): Pi high must map to xhigh, never medium.
+        self.assertEqual(llama_meta["thinkingLevelMap"]["high"], "xhigh")
+        self.assertEqual(llama_meta["thinkingLevelMap"]["xhigh"], "xhigh")
+
+        res_basalt = render_config.render(
+            PROXY_DIR,
+            environ={"LOCAL_LLM_MODEL": "demo/model", "LOCAL_LLM_BACKEND": "basalt", "LITELLM_MASTER_KEY": "sk-local-demo"},
+            write_files=False,
+        )
+        basalt_meta = next(m for m in res_basalt["metadata"]["models"] if m["id"] == "local-llm")
+        # Muse-Glimmer supports distinct high (256) and xhigh (512): Pi high must map to high, never medium.
+        self.assertEqual(basalt_meta["thinkingLevelMap"]["high"], "high")
+        self.assertEqual(basalt_meta["thinkingLevelMap"]["xhigh"], "xhigh")
 
 
 if __name__ == "__main__":

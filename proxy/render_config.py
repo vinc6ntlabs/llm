@@ -294,6 +294,12 @@ def render(proxy_dir: Path, environ: dict[str, str] | None = None,
                 extra.pop("top_k", None)
                 if not extra:
                     expanded_params.pop("extra_body", None)
+            if env.get("LOCAL_LLM_BACKEND") == "basalt":
+                # Muse-Glimmer supports four distinct strengths: low(8), medium(32), high(256), xhigh(512).
+                tlm = dict(meta_norm.get("thinkingLevelMap") or {})
+                if tlm.get("high") != "high":
+                    tlm["high"] = "high"
+                    meta_norm["thinkingLevelMap"] = tlm
             if env.get("LOCAL_LLM_BACKEND") == "muse":
                 # stort0/muse enables DFlash-2 speculative decoding only when temperature == 0 (greedy).
                 sp = dict(meta_norm.get("samplingParams") or {})
