@@ -19,8 +19,7 @@ models:
       max_tokens: ${LOCAL_LLM_MAX_TOKENS}
       reasoning: true
       input: "${LOCAL_LLM_INPUT}"
-      # Qwen3.8 GGUF Jinja template only accepts xhigh (default), medium, low (rejects "high").
-      # Basalt backend overrides high -> "high" (256) in render_config.py while keeping xhigh -> "xhigh" (512).
+      # Both Qwen3.8 (only accepts xhigh/medium/low) and Muse-Glimmer (xhigh=512 default) use xhigh as top reasoning tier.
       thinking_level_map:
         "off": "none"
         minimal: "low"

@@ -382,7 +382,7 @@ class RenderConfigTests(unittest.TestCase):
         self.assertEqual(local_meta["input"], ["text", "image"])
         self.assertEqual(local_meta["contextWindow"], 327680)
         self.assertEqual(local_meta["maxTokens"], 262144)
-        self.assertEqual(local_meta["thinkingLevelMap"]["high"], "high")
+        self.assertEqual(local_meta["thinkingLevelMap"]["high"], "xhigh")
         self.assertEqual(local_meta["thinkingLevelMap"]["xhigh"], "xhigh")
         self.assertNotIn("samplingParams", local_meta)
 
@@ -407,8 +407,8 @@ class RenderConfigTests(unittest.TestCase):
             write_files=False,
         )
         basalt_meta = next(m for m in res_basalt["metadata"]["models"] if m["id"] == "local-llm")
-        # Muse-Glimmer supports distinct high (256) and xhigh (512): Pi high must map to high, never medium.
-        self.assertEqual(basalt_meta["thinkingLevelMap"]["high"], "high")
+        # Muse-Glimmer Option A: Pi default high maps to xhigh (512) matching --reasoning-effort xhigh.
+        self.assertEqual(basalt_meta["thinkingLevelMap"]["high"], "xhigh")
         self.assertEqual(basalt_meta["thinkingLevelMap"]["xhigh"], "xhigh")
 
 

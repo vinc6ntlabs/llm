@@ -102,7 +102,7 @@ cp .env.example .env && chmod 600 .env
 
 ### 本地模型自动联动
 
-`providers/local.yaml` 默认自动读取仓库根目录 `.env` 的 `MODEL_ID`、`PORT`、`BACKEND` 和 `BACKEND_ARGS` 中的上下文长度（`-c` / `--ctx` / `--ctx-size` / `--max-model-len` / `--max-context`），并自动适配多模态能力、单轮最大输出上限（`basalt` 最高 `256K`，其余本地后端默认 `min(ctx, 64K)`）及思考档位映射（`llama` / Qwen3.8 将 `high` 映射为模板默认的 `xhigh` 避免 500 报错，`basalt` / Muse-Glimmer 自动映射为 `high` = 256、`xhigh` = 512，且自动剔除仅适用于 Qwen 的 `top_k=20`）。推荐使用仓库根目录的 `./model.sh list`、`./model.sh show`、`./model.sh switch <模型名>` 与 `./model.sh test`（详见 [`../docs/spec/model-cli.md`](../docs/spec/model-cli.md)），切换本地模型后会自动刷新并重启代理；若手动修改 `.env` 并重启 `./start.sh`，只需执行 `./proxy/switch.sh` 刷新即可。如需指向另一台机器或固定模型，可在 `proxy/.env` 中设置 `LOCAL_LLM_BASE_URL`、`LOCAL_LLM_MODEL` 或 `LOCAL_LLM_MAX_TOKENS` 覆盖。
+`providers/local.yaml` 默认自动读取仓库根目录 `.env` 的 `MODEL_ID`、`PORT`、`BACKEND` 和 `BACKEND_ARGS` 中的上下文长度（`-c` / `--ctx` / `--ctx-size` / `--max-model-len` / `--max-context`），并自动适配多模态能力、单轮最大输出上限（`basalt` 最高 `256K`，其余本地后端默认 `min(ctx, 64K)`）及思考档位映射（`llama` / Qwen3.8 与 `basalt` / Muse-Glimmer 均将 Pi 的 `high`/`xhigh`/`max` 统一映射为最高档 `xhigh`，其中 `basalt` 还会自动剔除仅适用于 Qwen 的 `top_k=20`）。推荐使用仓库根目录的 `./model.sh list`、`./model.sh show`、`./model.sh switch <模型名>` 与 `./model.sh test`（详见 [`../docs/spec/model-cli.md`](../docs/spec/model-cli.md)），切换本地模型后会自动刷新并重启代理；若手动修改 `.env` 并重启 `./start.sh`，只需执行 `./proxy/switch.sh` 刷新即可。如需指向另一台机器或固定模型，可在 `proxy/.env` 中设置 `LOCAL_LLM_BASE_URL`、`LOCAL_LLM_MODEL` 或 `LOCAL_LLM_MAX_TOKENS` 覆盖。
 
 ## 不改 Harness 自由切换 LLM
 

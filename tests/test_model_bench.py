@@ -170,11 +170,59 @@ class _FakeOpenAIServer:
 
 
 def test_context_target_scaling_and_validation():
-    """验证按模型配置上下文自动适配长上下文召回与压测目标，越界参数明确报错。"""
-    assert [k for k, _, _ in pick_standard_ctx_targets(196608)] == ["long_ctx_32k", "long_ctx_64k"]
-    assert [k for k, _, _ in pick_standard_ctx_targets(98304)] == ["long_ctx_32k", "long_ctx_64k"]
-    assert [k for k, _, _ in pick_standard_ctx_targets(32768)] == ["long_ctx_16k"]
+    """验证长上下文测试按配置上下文自动生成 2 的指数幂档位（最小 16K），且顶档预留输出余量防溢出。"""
+    t256 = pick_standard_ctx_targets(262144)
+    assert [k for k, _, _ in t256] == ["long_ctx_16k", "long_ctx_32k", "long_ctx_64k", "long_ctx_128k", "long_ctx_256k"]
+    assert [n for _, n, _ in t256[:-1]] == [16384, 32768, 65536, 131072]
+    assert 258000 <= t256[-1][1] < 262144  # Leaves safe framing + output headroom inside 256K window
+    assert len({needle for _, _, needle in t256}) == 5
 
+    assert [k for k, _, _ in pick_standard_ctx_targets(196608)] == [
+        "long_ctx_16k",
+        "long_ctx_32k",
+        "long_ctx_64k",
+        "long_ctx_128k",
+    ]
+    assert [k for k, _, _ in pick_standard_ctx_targets(98304)] == [
+        "long_ctx_16k",
+        "long_ctx_32k",
+        "long_ctx_64k",
+    ]
+    t32 = pick_standard_ctx_targets(32768)
+    assert [k for k, _, _ in t32] == ["long_ctx_16k", "long_ctx_32k"]
+    assert t32[0][1] == 16384 and t32[1][1] < 32768
+
+    t16 = pick_standard_ctx_targets(16384)
+    assert [k for k, _, _ in t16] == ["long_ctx_16k"]
+    assert t16[0][1] < 16384
+
+    t512 = pick_standard_ctx_targets(524288)
+    assert [k for k, _, _ in t512] == [
+        "long_ctx_16k",
+        "long_ctx_32k",
+        "long_ctx_64k",
+        "long_ctx_128k",
+        "long_ctx_256k",
+        "long_ctx_512k",
+    ]
+
+    t1m = pick_standard_ctx_targets(1048576)
+    assert [k for k, _, _ in t1m] == [
+        "long_ctx_16k",
+        "long_ctx_32k",
+        "long_ctx_64k",
+        "long_ctx_128k",
+        "long_ctx_256k",
+        "long_ctx_512k",
+        "long_ctx_1m",
+    ]
+    assert t1m[-1][1] == 1048576 - 2048
+
+    t2m = pick_standard_ctx_targets(2097152)
+    assert [k for k, _, _ in t2m] == [k for k, _, _ in t1m] + ["long_ctx_2m"]
+    assert t2m[-1][1] == 2097152 - 2048
+
+    assert pick_stress_target_tokens(262144) == 208896
     assert pick_stress_target_tokens(196608) == 155648
     assert pick_stress_target_tokens(98304) == 77824
     assert pick_stress_target_tokens(32768) == 24576

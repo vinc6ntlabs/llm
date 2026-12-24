@@ -109,20 +109,50 @@ def _make_log_line(idx: int) -> str:
     )
 
 
+_MIN_STANDARD_CTX_TIER = 16 * 1024          # 16K
+
+_CTX_TIER_NEEDLES = {
+    16: "JADE-2041-QUARTZ",
+    32: "AMBER-9472-TOPAZ",
+    64: "BASALT-3819-COBALT",
+    128: "ONYX-6153-ZIRCON",
+    256: "TITAN-8294-OPAL",
+    512: "HELIX-4718-BERYL",
+    1024: "ZENITH-9062-AGATE",
+}
+
+
 def pick_standard_ctx_targets(context_window: int | None) -> list[tuple[str, int, str]]:
-    """Choose safe long-context needle targets based on the active model's configured context."""
+    """Build power-of-two long-context needle targets starting at 16K up to the model's configured context.
+
+    Examples:
+      - 1,048,576 (1M)   -> 16k, 32k, 64k, 128k, 256k, 512k, 1m
+      -   262,144 (256K) -> 16k, 32k, 64k, 128k, 256k (top tier leaves output/framing headroom)
+      -   196,608 (192K) -> 16k, 32k, 64k, 128k
+      -    98,304 ( 96K) -> 16k, 32k, 64k
+      -    32,768 ( 32K) -> 16k, 32k
+      -    16,384 ( 16K) -> 16k
+    """
     ctx = context_window or 32768
-    if ctx >= 81920:
-        return [
-            ("long_ctx_32k", 32768, "AMBER-9472-QUARTZ"),
-            ("long_ctx_64k", 65536, "BASALT-3819-COBALT"),
-        ]
-    if ctx >= 40960:
-        return [("long_ctx_32k", 32768, "AMBER-9472-QUARTZ")]
-    if ctx >= 20480:
-        return [("long_ctx_16k", 16384, "AMBER-9472-QUARTZ")]
-    target = max(4096, (ctx // 2 // 1024) * 1024)
-    return [(f"long_ctx_{target // 1024}k", target, "AMBER-9472-QUARTZ")]
+    # Reserve headroom for chat-template framing, reasoning/answer tokens, and tokenizer calibration drift.
+    reserve = max(1024, min(2048, ctx // 128))
+    max_prompt = max(2048, ctx - reserve)
+
+    targets: list[tuple[str, int, str]] = []
+    tier = _MIN_STANDARD_CTX_TIER
+    while tier <= ctx:
+        tier_k = tier // 1024
+        label = f"{tier_k // 1024}m" if tier_k >= 1024 and tier_k % 1024 == 0 else f"{tier_k}k"
+        needle = _CTX_TIER_NEEDLES.get(tier_k, f"NEXUS-{tier_k}K-PRISM")
+        effective_tokens = min(tier, max_prompt)
+        targets.append((f"long_ctx_{label}", effective_tokens, needle))
+        tier *= 2
+
+    if not targets:
+        # Fallback for unusually small context windows (< 16K).
+        fallback = min(max(2048, (ctx // 2 // 1024) * 1024), max_prompt)
+        targets.append((f"long_ctx_{max(1, fallback // 1024)}k", fallback, "JADE-2041-QUARTZ"))
+    return targets
 
 
 def pick_stress_target_tokens(context_window: int | None, requested: int | None = None) -> int:
@@ -407,7 +437,8 @@ def run_benchmark(
         "tests": {},
     }
 
-    steps_total = 5 if mode == "quick" else 8
+    ctx_targets = pick_standard_ctx_targets(context_window) if mode == "standard" else []
+    steps_total = 5 if mode == "quick" else (7 + len(ctx_targets))
     step = 0
 
     # 1. /v1/models check
@@ -559,11 +590,10 @@ def run_benchmark(
             _emit(progress_stream, f"[{step}/{steps_total}] 多模态视觉测试 -> SKIP ({reason})")
             report["tests"]["vision_multimodal"] = {"ok": True, "skipped": True, "reason": reason}
 
-        # 6. Long-context Prefill + Needle Recall (auto-scaled to configured context)
-        step += 1
-        ctx_targets = pick_standard_ctx_targets(context_window)
+        # 6. Long-context Prefill + Needle Recall (power-of-two ladder from 16K up to configured context)
         tpl = _calibrate_tokens_per_line(local_base_url, model_id, effort_low)
         for key, tgt, needle in ctx_targets:
+            step += 1
             _emit(progress_stream, f"[{step}/{steps_total}] 长上下文 Prefill 与大海捞针召回 ({key}, ~{tgt:,} tokens)...")
             try:
                 doc = _build_single_needle_doc(tgt, tpl, needle)
@@ -579,11 +609,11 @@ def run_benchmark(
                             ),
                         }
                     ],
-                    "max_tokens": 256,
+                    "max_tokens": 512,
                 }
                 if effort_low:
                     payload["reasoning_effort"] = effort_low
-                r_ctx = stream_chat(local_base_url, payload, timeout=360.0)
+                r_ctx = stream_chat(local_base_url, payload, timeout=max(360.0, tgt / 400.0))
                 r_ctx["ok"] = needle in r_ctx["content"]
                 r_ctx["gpu_after"] = gpu_fn()
                 report["tests"][key] = _strip_full_content(r_ctx)

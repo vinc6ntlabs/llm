@@ -96,11 +96,11 @@
 ### 5. 模型稳定性与性能基准测试（`./model.sh test`）
 
 ```bash
-./model.sh test                              # 默认 standard 模式：代码吞吐/推理数学/工具调用/多模态视觉/长上下文召回/5轮稳定性/代理端到端
+./model.sh test                              # 默认 standard 模式：代码吞吐/推理数学/工具调用/多模态视觉/按配置上下文自动生成 2 的指数幂长上下文召回（16K/32K/64K/128K/256K/512K/1M…，最小 16K、不封顶）/5轮稳定性/代理端到端
 ./model.sh test --mode quick                 # 快速烟测（约 15-30 秒：接口+代码+推理+工具+代理）
 ./model.sh test --mode stress                # 高上下文持续多轮 KV 压测（自动按配置上下文 80% 标定，测 5%/50%/95% 深度召回+长输出+工具+显存回收）
 ./model.sh test basalt-30b-dflash2 --switch  # 若目标模型未运行则自动切换启动后再测试
-./model.sh test --mode stress --target-tokens 131072 --output docs/test/custom-stress.json
+./model.sh test --mode stress --target-tokens 245760 --output docs/test/custom-stress.json
 ```
 
 ### 6. 开启 Tab 自动补全（Bash / Zsh）

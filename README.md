@@ -34,8 +34,8 @@ cp configs/.env.llama-9b-no .env
 ```
 
 - `configs/.env.llama-9b-no`：Qwen3.8-9B NVFP4（`llama.cpp`，无推测解码、保留图片和视频能力，须先按 [llama.cpp 安装步骤](docs/spec/llama.md) 准备原生程序与视觉投影；实测生成约 122 tokens/s，见 [完整实测与限制](docs/test/qwen-nvfp4-runtime.md)）。
-- `configs/.env.llama-27b-mtp`：Qwen3.8-27B GSQ-RCO IQ3_XXS + MTP 推测解码 + 96K 上下文 + `q8_0` KV（`llama.cpp`）。
-- `configs/.env.basalt-30b-dflash2`：Muse-Glimmer-1.5-30B-Unbound（Basalt STQ `3.00bpw / Attn3.50` + Pinned RAM 词嵌入卸载 + `--kv int8` + DFlash-2 + 动态视觉 + 192K 上下文 / 192K `maxTokens`），须先运行 `scripts/install_basalt.sh` 编译打补丁后的原生 `basalt` 后端，详见 [basalt 后端](docs/spec/basalt.md)。
+- `configs/.env.llama-27b-mtp`：Qwen3.8-27B GSQ-RCO IQ3_XXS + MTP 推测解码 + 96K 上下文 + `q8_0` KV + `xhigh` 思考强度（`llama.cpp`）。
+- `configs/.env.basalt-30b-dflash2`：Muse-Glimmer-1.5-30B-Unbound（Basalt STQ `3.00bpw / Attn3.50` + Pinned RAM 词嵌入卸载 + `--kv int8` + DFlash-2 + 动态视觉 + 256K 上下文 / 256K `maxTokens` + `xhigh` 思考强度），须先运行 `scripts/install_basalt.sh` 编译打补丁后的原生 `basalt` 后端，详见 [basalt 后端](docs/spec/basalt.md)。
 - `configs/.env.muse-30b-dflash2`：Muse-Glimmer-1.5-30B（`stort0/muse` NVFP4 + IQ3_S 混合量化、262K 上下文 + DFlash-2），须先运行 `scripts/install_muse.sh`，详见 [muse 后端](docs/spec/muse.md)。
 - 其他历史配置模板与 `.bak` 备份文件保留为参考，须按硬件条件选择。
 
