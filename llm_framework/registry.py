@@ -5,6 +5,7 @@
 
 from llm_framework.backends.base import BackendAdapter
 from llm_framework.backends.llama_adapter import LlamaAdapter
+from llm_framework.backends.muse_adapter import MuseAdapter
 from llm_framework.backends.transformers_adapter import TransformersAdapter
 from llm_framework.backends.vllm_adapter import VllmAdapter
 
@@ -46,3 +47,4 @@ DEFAULT_REGISTRY.register(VllmAdapter())
 DEFAULT_REGISTRY.register(TransformersAdapter())
 
 DEFAULT_REGISTRY.register(LlamaAdapter())
+DEFAULT_REGISTRY.register(MuseAdapter())

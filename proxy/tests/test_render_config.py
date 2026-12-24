@@ -256,6 +256,26 @@ class RenderConfigTests(unittest.TestCase):
         self.assertEqual(default_entry["aliasOf"], "gemini-4-neon")
         self.assertEqual(default_entry["contextWindow"], 1000000)
 
+    def test_auto_derives_muse_ctx_flag_from_root_env(self) -> None:
+        root, proxy_dir = self._make_sandbox()
+        _write(
+            root / ".env",
+            "\n".join(
+                [
+                    "MODEL_ID=stort0/Muse-Glimmer-1.5-30B-Muse",
+                    "BACKEND=muse",
+                    "PORT=8000",
+                    "BACKEND_ARGS=--model Muse-Glimmer-1.5-30B.muse --ctx 262144 --spec 15",
+                ]
+            )
+            + "\n",
+        )
+        _write(proxy_dir / ".env", "LITELLM_MASTER_KEY=sk-local-test\n")
+        res = render_config.render(proxy_dir, environ={}, write_files=False)
+        local = res["runtime_litellm"]["model_list"][0]
+        self.assertEqual(local["litellm_params"]["model"], "hosted_vllm/stort0/Muse-Glimmer-1.5-30B-Muse")
+        self.assertEqual(local["model_info"]["max_input_tokens"], 262144)
+
     def test_repo_config_loads_without_errors(self) -> None:
         res = render_config.render(
             PROXY_DIR,

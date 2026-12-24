@@ -53,7 +53,7 @@ def _extract_context_from_args(backend_args: str) -> int | None:
         tokens = shlex.split(backend_args)
     except ValueError:
         return None
-    flags = ("-c", "--ctx-size", "--max-model-len")
+    flags = ("-c", "--ctx", "--ctx-size", "--max-model-len")
     for idx, tok in enumerate(tokens):
         if tok in flags and idx + 1 < len(tokens):
             if tokens[idx + 1].isdigit():

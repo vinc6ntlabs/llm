@@ -29,6 +29,7 @@ def _env_file(tmp_path, text):
               "vllm-gguf-plugin==0.0.5"]),
     ("transformers", ["transformers[serving]==5.19.0"]),
     ("llama", []),
+    ("muse", []),
 ])
 def test_outputs_backend_then_dependency_spec(tmp_path, capsys, backend, requirements):
     """验证 5.2、5.6：成功时第 1 行是 BACKEND 的生效值，之后每行一个依赖：

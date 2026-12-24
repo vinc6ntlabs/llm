@@ -13,6 +13,7 @@
 - 第一次运行时要能访问网络：`start.sh` 用 pip 安装依赖（`vllm` 后端要下载数 GB 的包），Framework 从 Hugging Face Hub 下载模型（默认模型约 1 GB）。
 
 原生 llama.cpp / GGUF 可使用 `BACKEND=llama`；安装和参数见 [llama.cpp 后端](docs/spec/llama.md)。
+原生 `stort0/muse`（Muse-Glimmer-1.5-30B NVFP4 + IQ3_S 混合量化、262K 上下文，需 RTX 50 系列 `sm_120` 16GB 显卡）可使用 `BACKEND=muse`；安装和参数见 [muse 后端](docs/spec/muse.md)。
 
 ## 环境与依赖
 
@@ -37,6 +38,8 @@ cp configs/.env.qwen3.8-9b-distill-fp8 .env
 其他模型配置和 `.bak` 文件保留为历史参考，须按硬件条件选择。
 
 NVFP4 可使用 `configs/.env.qwen3.8-9b-nvfp4-llama`，须先按 [llama.cpp 安装步骤](docs/spec/llama.md)准备原生程序、权重和视觉投影。该配置保留图片和视频能力；本机实测生成约 122 tokens/s。[完整实测与限制](docs/test/qwen-nvfp4-runtime.md)。
+
+Muse-Glimmer-1.5-30B（NVFP4 + IQ3_S 混合量化、262K 上下文 + DFlash 投机解码）可使用 `configs/.env.muse-glimmer-1.5-30b-nvfp4-iq3_s`，须先运行 `scripts/install_muse.sh` 编译原生 `muse` 后端，详见 [muse 后端](docs/spec/muse.md)。
 
 ## 第一次使用
 

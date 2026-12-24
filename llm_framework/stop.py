@@ -145,6 +145,8 @@ def _is_project_backend(process: Path, root: Path) -> bool:
             if (cmd_path in (venv_bin / "vllm", venv_bin / "transformers")
                     and "serve" in argv[index + 1:index + 3]):
                 return True
+            if cmd_path == venv_bin / "muse" and "--serve" in argv[index + 1:]:
+                return True
 
     try:
         comm = (process / "comm").read_text().strip()
