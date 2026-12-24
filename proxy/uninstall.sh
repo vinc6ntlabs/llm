@@ -22,7 +22,7 @@ done
 if [ "$ASSUME_YES" -ne 1 ]; then
   echo "将执行以下卸载操作："
   echo "  1. 停止并禁用 $SERVICE_NAME，删除 $SERVICE_FILE"
-  echo "  2. 从 $CLAUDE_SETTINGS 移除代理相关 7 个环境变量（保留其他设置）"
+  echo "  2. 从 $CLAUDE_SETTINGS 移除代理相关环境变量（保留其他设置与 hooks）"
   echo "  3. 从 $PI_MODELS 移除 proxy provider 并删除 $PI_EXT_FILE（保留 llama-cpp/vllm）"
   if [ "$PURGE" -eq 1 ]; then
     echo "  4. 删除 $ENV_FILE、$RUNTIME_DIR 与 $VENV_DIR"
@@ -58,6 +58,14 @@ keys = {
     "ANTHROPIC_DEFAULT_OPUS_MODEL",
     "ANTHROPIC_DEFAULT_SONNET_MODEL",
     "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+    "CLAUDE_CODE_MAX_CONTEXT_TOKENS",
+    "CLAUDE_CODE_MAX_OUTPUT_TOKENS",
+    "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE",
+    "API_TIMEOUT_MS",
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
+    "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS",
+    "CLAUDE_CODE_EFFORT_LEVEL",
+    "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS",
 }
 with open(settings_path, "r", encoding="utf-8") as f:
     data = json.load(f)

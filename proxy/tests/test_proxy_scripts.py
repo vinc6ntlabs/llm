@@ -122,6 +122,78 @@ class ProxyScriptsTests(unittest.TestCase):
         self.assertNotIn("wait_ready 30", start_text)
         self.assertNotIn("wait_ready 30", switch_text)
         self.assertIn("$PROXY_DIR/status.sh --logs", switch_text)
+        self.assertIn("sync_claude_settings", switch_text)
+
+    def test_sync_claude_settings_tracks_context_window_and_local_slot_limit(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            claude_cfg = tmp_path / "settings.json"
+            meta_file = tmp_path / "models-meta.json"
+            claude_cfg.write_text(
+                '{"theme": "auto", "hooks": {"Stop": [{"type": "command"}]}, "env": {"CUSTOM_FLAG": "keep"}}\n',
+                encoding="utf-8",
+            )
+            meta_file.write_text(
+                '{"models": [{"id": "default", "aliasOf": "local-llm", "contextWindow": 262144, "maxTokens": 262144}]}\n',
+                encoding="utf-8",
+            )
+
+            # 1. --if-bound must NOT touch an unbound settings.json.
+            cmd_if_bound = (
+                f'source "{PROXY_DIR}/_common.sh"; '
+                f'CLAUDE_SETTINGS="{claude_cfg}"; RUNTIME_META="{meta_file}"; '
+                f'sync_claude_settings "http://127.0.0.1:4000" "sk-test" --if-bound'
+            )
+            subprocess.run(["bash", "-c", cmd_if_bound], check=True, capture_output=True, text=True)
+            self.assertNotIn("ANTHROPIC_BASE_URL", claude_cfg.read_text(encoding="utf-8"))
+
+            # 2. First explicit bind backs up original, writes 256K + local optimizations, preserves theme/hooks/CUSTOM_FLAG.
+            cmd_bind = (
+                f'source "{PROXY_DIR}/_common.sh"; '
+                f'CLAUDE_SETTINGS="{claude_cfg}"; RUNTIME_META="{meta_file}"; '
+                f'sync_claude_settings "http://127.0.0.1:4000" "sk-test"'
+            )
+            subprocess.run(["bash", "-c", cmd_bind], check=True, capture_output=True, text=True)
+            import json, stat
+
+            doc = json.loads(claude_cfg.read_text(encoding="utf-8"))
+            self.assertEqual(doc["theme"], "auto")
+            self.assertIn("Stop", doc["hooks"])
+            self.assertEqual(doc["env"]["CUSTOM_FLAG"], "keep")
+            self.assertEqual(doc["env"]["CLAUDE_CODE_MAX_CONTEXT_TOKENS"], "262144")
+            self.assertEqual(doc["env"]["CLAUDE_CODE_MAX_OUTPUT_TOKENS"], "262144")
+            self.assertEqual(doc["env"]["CLAUDE_AUTOCOMPACT_PCT_OVERRIDE"], "80")
+            self.assertEqual(doc["env"]["API_TIMEOUT_MS"], "600000")
+            self.assertEqual(doc["env"]["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"], "1")
+            self.assertEqual(doc["env"]["CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS"], "1")
+            self.assertEqual(doc["env"]["CLAUDE_CODE_EFFORT_LEVEL"], "high")
+            self.assertEqual(doc["env"]["CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS"], "1")
+            self.assertEqual(stat.S_IMODE(claude_cfg.stat().st_mode), 0o600)
+            baks_after_bind = list(tmp_path.glob("settings.json.bak.*"))
+            self.assertEqual(len(baks_after_bind), 1)
+
+            # 3. Switching to 128K local model updates window via --if-bound without spawning extra .bak files.
+            meta_file.write_text(
+                '{"models": [{"id": "default", "aliasOf": "local-llm", "contextWindow": 131072, "maxTokens": 131072}]}\n',
+                encoding="utf-8",
+            )
+            subprocess.run(["bash", "-c", cmd_if_bound], check=True, capture_output=True, text=True)
+            doc2 = json.loads(claude_cfg.read_text(encoding="utf-8"))
+            self.assertEqual(doc2["env"]["CLAUDE_CODE_MAX_CONTEXT_TOKENS"], "131072")
+            self.assertEqual(doc2["env"]["CLAUDE_CODE_MAX_OUTPUT_TOKENS"], "131072")
+            self.assertEqual(doc2["env"]["CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS"], "1")
+            self.assertEqual(len(list(tmp_path.glob("settings.json.bak.*"))), 1)
+
+            # 4. Switching default to cloud removes the single-slot subagent cap.
+            meta_file.write_text(
+                '{"models": [{"id": "default", "aliasOf": "gemini-helium", "contextWindow": 1048576, "maxTokens": 65536}]}\n',
+                encoding="utf-8",
+            )
+            subprocess.run(["bash", "-c", cmd_if_bound], check=True, capture_output=True, text=True)
+            doc3 = json.loads(claude_cfg.read_text(encoding="utf-8"))
+            self.assertEqual(doc3["env"]["CLAUDE_CODE_MAX_CONTEXT_TOKENS"], "1048576")
+            self.assertEqual(doc3["env"]["CLAUDE_CODE_MAX_OUTPUT_TOKENS"], "65536")
+            self.assertNotIn("CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS", doc3["env"])
 
 
 if __name__ == "__main__":

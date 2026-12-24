@@ -122,15 +122,13 @@ cd ~/workspace/llm/proxy
 
 #### Claude Code（`~/.claude/settings.json`）
 
-`./install.sh` / `./setup.sh` 会自动备份原配置，并仅管理 `env` 中的 7 个键，永久绑定到逻辑别名：
+`./install.sh` / `./setup.sh` 会自动备份原配置（保留 `theme`、`hooks` 等自有配置），并将代理绑定到逻辑别名；此后每次 `./switch.sh` 或 `./model.sh switch` 切换模型时会自动同步最新上下文窗口与本地优化参数：
 
-- `ANTHROPIC_BASE_URL`：`http://127.0.0.1:4000`
-- `ANTHROPIC_AUTH_TOKEN`：本地随机 `LITELLM_MASTER_KEY`
-- `CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY`：`"1"`（在 `/model` 中自动列出代理暴露的所有模型）
-- `ANTHROPIC_MODEL`：`"default"`
-- `ANTHROPIC_DEFAULT_OPUS_MODEL`：`"opus"`
-- `ANTHROPIC_DEFAULT_SONNET_MODEL`：`"sonnet"`
-- `ANTHROPIC_DEFAULT_HAIKU_MODEL`：`"haiku"`
+- **固定路由别名**：`ANTHROPIC_BASE_URL`（`http://127.0.0.1:4000`）、`ANTHROPIC_AUTH_TOKEN`（随机 `LITELLM_MASTER_KEY`）、`CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY="1"`、`ANTHROPIC_MODEL="default"`、`opus`/`sonnet`/`haiku`。
+- **自动联动上下文与本地优化**：
+  - `CLAUDE_CODE_MAX_CONTEXT_TOKENS` / `CLAUDE_CODE_MAX_OUTPUT_TOKENS`：自动同步当前 `default` 模型的真实上下文与最大输出（如 `basalt` 256K / `llama-27b` 128K / 云端 1M），避免 Claude Code 误按 `1M` 估算导致压缩过晚；
+  - `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE="80"`（80% 提前压缩）、`API_TIMEOUT_MS="600000"`（10 分钟长 Prefill 防断连）、`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1"`、`CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS="1"`、`CLAUDE_CODE_EFFORT_LEVEL="high"`（代理侧映射为 `xhigh`）；
+  - 当 `default` 指向单槽 `local-llm` 时自动设置 `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS="1"` 防止并发子代理反复换出主会话 KV（切回云端模型时自动解除限制）。
 
 以后既可用 `./proxy/switch.sh` 全局切换，也可以在 Claude Code 中直接输入 `/model` 选择任意已启用模型。
 

@@ -28,6 +28,11 @@ fi
 
 "$PY" "$PROXY_DIR/render_config.py" --proxy-dir "$PROXY_DIR" switch "$@"
 
+# Keep Claude Code's context/output window and local-slot optimizations synced when already bound to this proxy.
+if [ -n "${LITELLM_MASTER_KEY:-}" ]; then
+  sync_claude_settings "$BASE_URL" "$LITELLM_MASTER_KEY" --if-bound >/dev/null
+fi
+
 # Only sync static Pi models.json if dynamic discovery extension is not installed;
 # otherwise Pi reads .runtime/models-meta.json dynamically without modifying ~/.pi/agent/.
 if [ -n "${LITELLM_MASTER_KEY:-}" ] && [ ! -f "$PI_EXT_FILE" ]; then

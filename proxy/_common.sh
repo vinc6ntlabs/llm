@@ -108,9 +108,15 @@ PY
 sync_claude_settings() {
   local base_url="$1"
   local master_key="$2"
-  python3 - "$CLAUDE_SETTINGS" "$base_url" "$master_key" <<'PY'
-import datetime, json, os, shutil, sys
-settings_path, base_url, master_key = sys.argv[1:4]
+  local if_bound="${3:-}"
+  python3 - "$CLAUDE_SETTINGS" "$RUNTIME_META" "$base_url" "$master_key" "$if_bound" <<'PY'
+import datetime, json, os, shutil, sys, tempfile
+settings_path, meta_path, base_url, master_key, if_bound = sys.argv[1:6]
+only_if_bound = (if_bound == "--if-bound")
+
+if only_if_bound and not os.path.exists(settings_path):
+    sys.exit(0)
+
 os.makedirs(os.path.dirname(settings_path), exist_ok=True)
 data = {}
 if os.path.exists(settings_path):
@@ -123,7 +129,27 @@ env = data.get("env")
 if not isinstance(env, dict):
     env = {}
 
-# Bind Claude Code permanently to logical aliases so switching LLMs in proxy never edits this file.
+already_bound = (env.get("ANTHROPIC_BASE_URL") == base_url)
+if only_if_bound and not already_bound:
+    sys.exit(0)
+
+default_ctx = 131072
+default_max_out = 65536
+is_local_default = True
+if os.path.exists(meta_path):
+    try:
+        meta_doc = json.loads(open(meta_path, encoding="utf-8").read())
+        models = meta_doc.get("models") or []
+        d_entry = next((m for m in models if isinstance(m, dict) and m.get("id") == "default"), None)
+        if d_entry:
+            default_ctx = int(d_entry.get("contextWindow") or default_ctx)
+            default_max_out = int(d_entry.get("maxTokens") or min(default_ctx, default_max_out))
+            is_local_default = (d_entry.get("aliasOf") == "local-llm")
+    except Exception:
+        pass
+
+# Bind Claude Code permanently to logical aliases and sync context/timeout/beta settings
+# for the active model so auto-compaction matches the real backend window.
 new_env = {
     "ANTHROPIC_BASE_URL": base_url,
     "ANTHROPIC_AUTH_TOKEN": master_key,
@@ -132,21 +158,46 @@ new_env = {
     "ANTHROPIC_DEFAULT_OPUS_MODEL": "opus",
     "ANTHROPIC_DEFAULT_SONNET_MODEL": "sonnet",
     "ANTHROPIC_DEFAULT_HAIKU_MODEL": "haiku",
+    "CLAUDE_CODE_MAX_CONTEXT_TOKENS": str(default_ctx),
+    "CLAUDE_CODE_MAX_OUTPUT_TOKENS": str(default_max_out),
+    "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "80",
+    "API_TIMEOUT_MS": "600000",
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+    "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS": "1",
+    "CLAUDE_CODE_EFFORT_LEVEL": "high",
 }
-changed = any(env.get(k) != v for k, v in new_env.items())
+
+desired_subagent_limit = "1" if is_local_default else None
+subagent_changed = (
+    (desired_subagent_limit is not None and env.get("CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS") != desired_subagent_limit)
+    or (desired_subagent_limit is None and "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS" in env)
+)
+changed = any(env.get(k) != v for k, v in new_env.items()) or subagent_changed
+
 if changed:
-    if os.path.exists(settings_path):
+    # Back up original config on first bind; avoid creating noisy .bak files on routine model switches.
+    if os.path.exists(settings_path) and not already_bound:
         ts = datetime.datetime.now().strftime("%Y%m%d%H%M%S")
         backup = f"{settings_path}.bak.{ts}"
         shutil.copy2(settings_path, backup)
         print(f"[proxy] 已备份原 Claude 配置: {backup}")
     env.update(new_env)
+    if desired_subagent_limit is not None:
+        env["CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS"] = desired_subagent_limit
+    else:
+        env.pop("CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS", None)
     data["env"] = env
-    with open(settings_path, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2, ensure_ascii=False)
-        f.write("\n")
-    os.chmod(settings_path, 0o600)
-    print(f"[proxy] 已同步 Claude Code 配置: {settings_path} (固定别名 default/opus/sonnet/haiku)")
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(settings_path), prefix=".settings.json.tmp.")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, settings_path)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+    print(f"[proxy] 已同步 Claude Code 配置: {settings_path} (ctx={default_ctx}, maxOut={default_max_out})")
 else:
     os.chmod(settings_path, 0o600)
     print(f"[proxy] Claude Code 配置已是最新: {settings_path}")
