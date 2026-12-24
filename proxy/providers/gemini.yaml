@@ -1,0 +1,36 @@
+# Google AI Studio (Gemini) 模型配置
+# 在 proxy/.env 中填入 GEMINI_API_KEY 后自动启用；未填写时自动跳过。
+models:
+  - model_name: gemini-4-neon
+    litellm_params:
+      model: gemini/gemini-4-neon
+      api_key: os.environ/GEMINI_API_KEY
+    meta:
+      display_name: "Gemini 4 Neon"
+      context_window: 1048576
+      max_tokens: 65536
+      reasoning: true
+      input: ["text", "image"]
+      compat:
+        supportsReasoningEffort: true
+        thinkingFormat: "openai"
+        supportsStrictMode: false
+        supportsOpenAIGrammarTools: false
+        supportsUsageInStreaming: true
+
+  - model_name: gemini-helium
+    litellm_params:
+      model: gemini/gemini-helium
+      api_key: os.environ/GEMINI_API_KEY
+    meta:
+      display_name: "Gemini Helium"
+      context_window: 1048576
+      max_tokens: 65536
+      reasoning: true
+      input: ["text", "image"]
+      compat:
+        supportsReasoningEffort: true
+        thinkingFormat: "openai"
+        supportsStrictMode: false
+        supportsOpenAIGrammarTools: false
+        supportsUsageInStreaming: true

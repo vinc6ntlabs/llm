@@ -1,0 +1,31 @@
+# DeepSeek 官方接口模板
+# 启用方式：cp deepseek.yaml.example deepseek.yaml 并在 proxy/.env 中填入 DEEPSEEK_API_KEY。
+models:
+  - model_name: deepseek-chat
+    litellm_params:
+      model: deepseek/deepseek-chat
+      api_key: os.environ/DEEPSEEK_API_KEY
+    meta:
+      display_name: "DeepSeek Chat"
+      context_window: 128000
+      max_tokens: 8192
+      reasoning: false
+      input: ["text"]
+      compat:
+        supportsReasoningEffort: false
+        supportsUsageInStreaming: true
+
+  - model_name: deepseek-reasoner
+    litellm_params:
+      model: deepseek/deepseek-reasoner
+      api_key: os.environ/DEEPSEEK_API_KEY
+    meta:
+      display_name: "DeepSeek Reasoner"
+      context_window: 128000
+      max_tokens: 65536
+      reasoning: true
+      input: ["text"]
+      compat:
+        supportsReasoningEffort: true
+        thinkingFormat: "openai"
+        supportsUsageInStreaming: true

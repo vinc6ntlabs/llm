@@ -1,0 +1,19 @@
+# 任意 OpenAI 兼容端点模板（OpenRouter / 硅基流动 / DashScope / Moonshot / 远端 vLLM / Ollama 等）
+# 启用方式：cp openai-compat.yaml.example my-provider.yaml，并在 proxy/.env 中配置对应环境变量。
+models:
+  - model_name: custom-llm
+    litellm_params:
+      model: openai/${CUSTOM_OPENAI_MODEL}
+      api_base: ${CUSTOM_OPENAI_BASE_URL}
+      api_key: os.environ/CUSTOM_OPENAI_API_KEY
+    meta:
+      display_name: "Custom LLM (${CUSTOM_OPENAI_MODEL})"
+      context_window: 128000
+      max_tokens: 16384
+      reasoning: false
+      input: ["text"]
+      compat:
+        supportsReasoningEffort: false
+        supportsStrictMode: false
+        supportsOpenAIGrammarTools: false
+        supportsUsageInStreaming: true

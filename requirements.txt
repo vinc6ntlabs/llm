@@ -1,0 +1,17 @@
+# 仓库环境依赖总览与安装入口
+#
+# 本仓库按职责划分为三个互不冲突的 Python 虚拟环境：
+#   1. 本地模型推理（llm_framework，.venv/）：
+#      由 ./start.sh 按 .env 中 BACKEND 自动创建并安装对应后端依赖（llama / vllm / transformers），
+#      其中核心下载依赖为下方的 huggingface_hub==2.3.0；vllm 含严格的 torch/CUDA 13.0 版本约束，
+#      请勿把 proxy 依赖直接混装进根目录 .venv/。
+#   2. 统一 LLM 代理（proxy/，proxy/venv/）：
+#      依赖声明在 proxy/requirements.txt，推荐通过 ./proxy/install.sh 安装到 proxy/venv/。
+#   3. 测试套件（tests/，.venv-test/）：
+#      依赖声明在 requirements-test.txt。
+#
+# 如果你在独立虚拟环境中仅运行代理或轻量 CLI 工具，可直接执行：
+#   pip install -r requirements.txt
+
+huggingface_hub==2.3.0
+-r proxy/requirements.txt

@@ -8,34 +8,34 @@ if [ "${1:-}" = "--logs" ]; then
 fi
 
 load_env
-echo "== 配置状态 =="
+echo "== 代理概览 =="
 echo "目录: $PROXY_DIR"
 echo "监听: $BASE_URL"
-if is_key_configured; then
-  echo "GEMINI_API_KEY: 已配置"
-else
-  echo "GEMINI_API_KEY: 未配置（请运行 ./setup.sh）"
-fi
 echo "litellm 版本: $("$VENV_DIR/bin/python" -c "import importlib.metadata as m; print(m.version('litellm'))" 2>/dev/null || echo '未安装')"
 
+PY="${VENV_DIR}/bin/python"
+[ -x "$PY" ] || PY="python3"
+"$PY" "$PROXY_DIR/render_config.py" --proxy-dir "$PROXY_DIR" summary 2>/dev/null || true
+
 echo "== systemd 状态 =="
+echo "service: $SERVICE_NAME"
 echo "active:  $(systemctl --user is-active "$SERVICE_NAME" 2>/dev/null || true)"
 echo "enabled: $(systemctl --user is-enabled "$SERVICE_NAME" 2>/dev/null || true)"
 
 echo "== 健康检查 =="
-if curl -fsS --max-time 3 "$BASE_URL/health/liveliness" 2>/dev/null; then
+if curl --noproxy '*' -fsS --max-time 3 "$BASE_URL/health/liveliness" 2>/dev/null; then
   echo
 else
   echo "未响应"
 fi
 
-echo "== 已暴露模型 =="
+echo "== 实时 /v1/models =="
 if [ -n "${LITELLM_MASTER_KEY:-}" ]; then
-  if MODELS_JSON="$(curl -fsS --max-time 5 -H "Authorization: Bearer ${LITELLM_MASTER_KEY}" "$BASE_URL/v1/models" 2>/dev/null)"; then
-    printf '%s' "$MODELS_JSON" | python3 -c "import sys,json; d=json.load(sys.stdin); print('\n'.join(m['id'] for m in d.get('data',[])))"
+  if MODELS_JSON="$(curl --noproxy '*' -fsS --max-time 5 -H "Authorization: Bearer ${LITELLM_MASTER_KEY}" "$BASE_URL/v1/models" 2>/dev/null)"; then
+    printf '%s' "$MODELS_JSON" | python3 -c "import sys,json; d=json.load(sys.stdin); print('\n'.join('  - ' + m['id'] for m in d.get('data',[])))"
   else
-    echo "无法获取模型列表（服务未运行或未响应）"
+    echo "  无法获取模型列表（服务未运行或未响应）"
   fi
 else
-  echo "缺少 LITELLM_MASTER_KEY"
+  echo "  缺少 LITELLM_MASTER_KEY"
 fi

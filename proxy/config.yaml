@@ -1,0 +1,15 @@
+aliases:
+  default: gemini-helium
+  opus: gemini-4-neon
+  sonnet: gemini-helium
+  haiku: gemini-helium
+fallback_order:
+- local-llm
+- gemini-helium
+- gemini-4-neon
+providers_dir: providers
+model_list: []
+litellm_settings:
+  drop_params: true
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY

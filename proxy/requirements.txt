@@ -1,0 +1,4 @@
+# 统一 LLM 代理依赖清单（由 proxy/install.sh 安装至独立的 proxy/venv/）
+# 与仓库根目录 .venv/（llm_framework 推理后端）隔离，避免与 vLLM / PyTorch 依赖冲突。
+litellm[proxy]==1.114.2
+PyYAML>=6.0,<7.0

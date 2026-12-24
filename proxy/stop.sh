@@ -18,17 +18,17 @@ done
 
 load_env
 
-if systemctl --user list-unit-files "$SERVICE_NAME" --no-legend 2>/dev/null | grep -q "$SERVICE_NAME"; then
-  if [ "$DISABLE" -eq 1 ]; then
-    systemctl --user disable --now "$SERVICE_NAME" || true
-    echo "[stop] 已停止并禁用自启: $SERVICE_NAME"
-  else
-    systemctl --user stop "$SERVICE_NAME" || true
-    echo "[stop] 已停止: $SERVICE_NAME"
+for svc in "$SERVICE_NAME" "$LEGACY_SERVICE_NAME"; do
+  if systemctl --user list-unit-files "$svc" --no-legend 2>/dev/null | grep -q "$svc"; then
+    if [ "$DISABLE" -eq 1 ]; then
+      systemctl --user disable --now "$svc" || true
+      echo "[stop] 已停止并禁用自启: $svc"
+    else
+      systemctl --user stop "$svc" || true
+      echo "[stop] 已停止: $svc"
+    fi
   fi
-else
-  echo "[stop] 未安装 systemd 服务: $SERVICE_NAME"
-fi
+done
 
 if ss -tln 2>/dev/null | grep -q ":${PROXY_PORT} "; then
   echo "[stop] 警告: 端口 ${PROXY_PORT} 仍被其他进程占用" >&2

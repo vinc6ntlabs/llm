@@ -14,6 +14,14 @@
 
 原生 llama.cpp / GGUF 可使用 `BACKEND=llama`；安装和参数见 [llama.cpp 后端](docs/spec/llama.md)。
 
+## 环境与依赖
+
+本仓库按职责使用三个独立的 Python 虚拟环境（详见根目录 [`requirements.txt`](requirements.txt)）：
+
+- **本地推理框架（`.venv/`）**：无需手动 `pip install`。运行 `./start.sh` 会自动创建 `.venv/`，并根据 `.env` 中的 `BACKEND` 安装 `huggingface_hub==2.3.0` 与所选后端依赖（`vllm` 或 `transformers`）；原生 `llama.cpp` 后端见 [`docs/spec/llama.md`](docs/spec/llama.md)。
+- **统一 LLM 代理（`proxy/venv/`）**：依赖声明在 [`proxy/requirements.txt`](proxy/requirements.txt)（并被根目录 [`requirements.txt`](requirements.txt) 引用），在 `proxy/` 目录运行 `./install.sh` 自动安装并配置 `systemd --user` 服务，避免与本地 `vllm` 的 PyTorch/CUDA 依赖冲突。
+- **测试套件（`.venv-test/`）**：依赖声明在 [`requirements-test.txt`](requirements-test.txt)，按下方「测试」一节安装。
+
 ## 模型配置模板
 
 `configs/` 保存可复制的配置，所有 `HF_TOKEN` 均为空。运行时仍读取项目根目录的 `.env`。
@@ -308,6 +316,8 @@ Framework 关闭以下统计功能：
 - vLLM 的使用统计。vLLM 默认向 `https://stats.vllm.ai` 发送使用统计。Framework 为 Backend_Process 设置 `VLLM_NO_USAGE_STATS=1` 和 `DO_NOT_TRACK=1`，关闭这个功能。启动 Framework 时，进程环境变量中这两个变量的值（例如没有设置、为空字符串或为 `0`）不改变这个设置。
 - `huggingface_hub` 的统计功能。Framework 在访问 Hugging Face Hub 之前，在自己的进程中设置环境变量 `HF_HUB_DISABLE_TELEMETRY=1`，关闭这个功能。启动 Framework 时，进程环境变量中这个变量的值也不改变这个设置。Backend_Process 从 Framework 进程继承这个值。
 
-## 附：Claude Code → Gemini 本地转接
+## 附：统一多 LLM 代理（`proxy/`）
 
-子目录 [`claude-gemini-proxy/`](claude-gemini-proxy/) 提供基于 LiteLLM Proxy 的本机转接工具，用于将 Claude Code 的 `/v1/messages` 请求转发至 Google AI Studio 的 `gemini-helium` 与 `gemini-4-neon` 模型。安装、设置、启停、升级与卸载说明见 [`claude-gemini-proxy/README.md`](claude-gemini-proxy/README.md)。
+子目录 [`proxy/`](proxy/) 提供基于 LiteLLM Proxy 的本机统一网关（同时支持 OpenAI `/v1/chat/completions`、`/v1/responses` 与 Anthropic `/v1/messages`），通过 `proxy/config.yaml` 与 `proxy/providers/*.yaml` 配置文件接入本仓库本地模型及 Gemini、OpenAI、Anthropic、DeepSeek 等云端模型。
+
+Claude Code、Pi 等 harness 只需一次性接入 `http://127.0.0.1:4000`，后续通过 `./proxy/switch.sh` 或编辑配置文件即可自由切换底层 LLM，无需再修改 harness 配置。完整的依赖安装（[`proxy/requirements.txt`](proxy/requirements.txt)）、环境配置、模型切换与卸载步骤见 [`proxy/README.md`](proxy/README.md)。

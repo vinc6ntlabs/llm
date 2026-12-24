@@ -17,30 +17,32 @@ case "${1:-}" in
 esac
 
 if [ ! -f "$ENV_FILE" ]; then
-  echo "[claude-gemini-proxy] 缺少 $ENV_FILE，请先运行: $PROXY_DIR/install.sh" >&2
+  echo "[proxy] 缺少 $ENV_FILE，请先运行: $PROXY_DIR/install.sh" >&2
   exit 78
 fi
 
 load_env
-require_key_configured
 
 if [ -z "${LITELLM_MASTER_KEY:-}" ]; then
-  echo "[claude-gemini-proxy] 缺少 LITELLM_MASTER_KEY，请先运行: $PROXY_DIR/install.sh" >&2
+  echo "[proxy] 缺少 LITELLM_MASTER_KEY，请先运行: $PROXY_DIR/install.sh" >&2
   exit 78
 fi
 
 if [ ! -x "$VENV_DIR/bin/litellm" ]; then
-  echo "[claude-gemini-proxy] 未找到 $VENV_DIR/bin/litellm，请先运行: $PROXY_DIR/install.sh" >&2
+  echo "[proxy] 未找到 $VENV_DIR/bin/litellm，请先运行: $PROXY_DIR/install.sh" >&2
   exit 78
 fi
 
+render_runtime_config --quiet
+
 if [ "$FOREGROUND" -eq 1 ]; then
   exec "$VENV_DIR/bin/litellm" \
-    --config "$CONFIG_FILE" \
+    --config "$RUNTIME_CONFIG" \
     --host "$PROXY_HOST" \
     --port "$PROXY_PORT"
 fi
 
+migrate_legacy_service
 if [ ! -f "$SERVICE_FILE" ]; then
   render_systemd_unit
 fi
