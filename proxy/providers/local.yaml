@@ -23,13 +23,15 @@ models:
       max_tokens: ${LOCAL_LLM_MAX_TOKENS}
       reasoning: true
       input: "${LOCAL_LLM_INPUT}"
-      # Both Qwen3.8 (only accepts xhigh/medium/low) and Muse-Glimmer (xhigh=512 default) use xhigh as top reasoning tier.
+      # Qwen3.8 only accepts xhigh/medium/low (rejects "high"). Default Pi "high" to "medium"
+      # to curb xhigh over-deliberation/budget cutoffs; keep xhigh/max mapped to xhigh on demand.
+      # render_config.py keeps high -> xhigh for basalt (Muse-Glimmer).
       thinking_level_map:
         "off": "none"
         minimal: "low"
         low: "low"
         medium: "medium"
-        high: "xhigh"
+        high: "medium"
         xhigh: "xhigh"
         max: "xhigh"
       compat:

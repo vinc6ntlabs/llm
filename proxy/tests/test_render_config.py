@@ -404,8 +404,9 @@ class RenderConfigTests(unittest.TestCase):
         for required in ("default", "opus", "sonnet", "haiku"):
             self.assertIn(required, aliases)
         llama_meta = next(m for m in res_llama["metadata"]["models"] if m["id"] == "local-llm")
-        # Qwen3.8 Jinja template accepts xhigh/medium/low (rejects "high"): Pi high must map to xhigh, never medium.
-        self.assertEqual(llama_meta["thinkingLevelMap"]["high"], "xhigh")
+        # Qwen3.8 Jinja template accepts xhigh/medium/low (rejects "high"): Pi high maps to medium
+        # to curb xhigh over-deliberation/budget cutoffs, while xhigh stays available on demand.
+        self.assertEqual(llama_meta["thinkingLevelMap"]["high"], "medium")
         self.assertEqual(llama_meta["thinkingLevelMap"]["xhigh"], "xhigh")
         llama_entry = next(
             m for m in res_llama["runtime_litellm"]["model_list"] if m["model_name"] == "local-llm"
