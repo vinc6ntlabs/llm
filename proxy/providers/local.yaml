@@ -8,9 +8,9 @@ models:
       model: hosted_vllm/${LOCAL_LLM_MODEL}
       api_base: ${LOCAL_LLM_BASE_URL}
       api_key: ${LOCAL_LLM_API_KEY}
-      # Do NOT set top-level reasoning_effort here: LiteLLM's Anthropic /v1/messages adapter
-      # round-trips it into "high", which Qwen3.8's Jinja template rejects with HTTP 500.
-      # Enable thinking via chat_template_kwargs while letting the backend CLI enforce xhigh.
+      # Default requests without reasoning_effort to "medium" (works cleanly on both
+      # OpenAI /v1/chat/completions and Anthropic /v1/messages; client values still override).
+      reasoning_effort: medium
       extra_body:
         chat_template_kwargs:
           enable_thinking: true
@@ -23,9 +23,8 @@ models:
       max_tokens: ${LOCAL_LLM_MAX_TOKENS}
       reasoning: true
       input: "${LOCAL_LLM_INPUT}"
-      # Qwen3.8 only accepts xhigh/medium/low (rejects "high"). Default Pi "high" to "medium"
-      # to curb xhigh over-deliberation/budget cutoffs; keep xhigh/max mapped to xhigh on demand.
-      # render_config.py keeps high -> xhigh for basalt (Muse-Glimmer).
+      # Qwen3.8 only accepts xhigh/medium/low (rejects "high"). Default Pi "high" to "medium";
+      # keep xhigh/max mapped to xhigh on demand. render_config.py keeps high -> xhigh for basalt.
       thinking_level_map:
         "off": "none"
         minimal: "low"

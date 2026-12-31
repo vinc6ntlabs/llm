@@ -208,7 +208,7 @@ sync_pi_settings() {
   local base_url="$1"
   local master_key="$2"
   python3 - "$PI_MODELS" "$RUNTIME_META" "$base_url" "$master_key" "$PI_EXT_TEMPLATE" "$PI_EXT_FILE" "$PROXY_DIR" <<'PY'
-import datetime, json, os, shutil, sys
+import datetime, json, os, shutil, sys, tempfile
 (models_path, meta_path, base_url, master_key,
  ext_tpl, ext_dst, proxy_dir) = sys.argv[1:8]
 
@@ -267,18 +267,25 @@ new_provider = {
     "models": static_models,
 }
 
+had_proxy_provider = ("proxy" in providers)
 if providers.get("proxy") != new_provider:
-    if os.path.exists(models_path):
+    if os.path.exists(models_path) and not had_proxy_provider:
         ts = datetime.datetime.now().strftime("%Y%m%d%H%M%S")
         backup = f"{models_path}.bak.{ts}"
         shutil.copy2(models_path, backup)
         print(f"[proxy] 已备份原 Pi 配置: {backup}")
     providers["proxy"] = new_provider
     data["providers"] = providers
-    with open(models_path, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2, ensure_ascii=False)
-        f.write("\n")
-    os.chmod(models_path, 0o600)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(models_path), prefix=".models.json.tmp.")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, models_path)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
     print(f"[proxy] 已同步 Pi models.json: 新增/更新 proxy provider（原有 llama-cpp/vllm 保持不变）")
 else:
     os.chmod(models_path, 0o600)

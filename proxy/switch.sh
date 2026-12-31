@@ -33,9 +33,10 @@ if [ -n "${LITELLM_MASTER_KEY:-}" ]; then
   sync_claude_settings "$BASE_URL" "$LITELLM_MASTER_KEY" --if-bound >/dev/null
 fi
 
-# Only sync static Pi models.json if dynamic discovery extension is not installed;
-# otherwise Pi reads .runtime/models-meta.json dynamically without modifying ~/.pi/agent/.
-if [ -n "${LITELLM_MASTER_KEY:-}" ] && [ ! -f "$PI_EXT_FILE" ]; then
+# Always sync static Pi models.json as well: headless callers like Amber invoke
+# `pi --no-extensions`, which bypasses llm-proxy.js and relies on thinkingLevelMap
+# and contextWindow from ~/.pi/agent/models.json.
+if [ -n "${LITELLM_MASTER_KEY:-}" ]; then
   sync_pi_settings "$BASE_URL" "$LITELLM_MASTER_KEY" >/dev/null
 fi
 

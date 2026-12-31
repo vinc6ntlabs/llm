@@ -404,16 +404,14 @@ class RenderConfigTests(unittest.TestCase):
         for required in ("default", "opus", "sonnet", "haiku"):
             self.assertIn(required, aliases)
         llama_meta = next(m for m in res_llama["metadata"]["models"] if m["id"] == "local-llm")
-        # Qwen3.8 Jinja template accepts xhigh/medium/low (rejects "high"): Pi high maps to medium
-        # to curb xhigh over-deliberation/budget cutoffs, while xhigh stays available on demand.
+        # Qwen3.8 Jinja template accepts xhigh/medium/low (rejects "high"): Pi high maps to medium.
         self.assertEqual(llama_meta["thinkingLevelMap"]["high"], "medium")
         self.assertEqual(llama_meta["thinkingLevelMap"]["xhigh"], "xhigh")
         llama_entry = next(
             m for m in res_llama["runtime_litellm"]["model_list"] if m["model_name"] == "local-llm"
         )
-        # Never inject top-level reasoning_effort into litellm_params: LiteLLM's Anthropic adapter
-        # turns it into "high", which Qwen3.8's Jinja template rejects with HTTP 500.
-        self.assertNotIn("reasoning_effort", llama_entry["litellm_params"])
+        # Default reasoning_effort is "medium" (safe for both Qwen3.8 Jinja and Anthropic /v1/messages).
+        self.assertEqual(llama_entry["litellm_params"]["reasoning_effort"], "medium")
         self.assertIs(
             llama_entry["litellm_params"]["extra_body"]["chat_template_kwargs"]["enable_thinking"],
             True,
@@ -437,7 +435,7 @@ class RenderConfigTests(unittest.TestCase):
         basalt_entry = next(
             m for m in res_basalt["runtime_litellm"]["model_list"] if m["model_name"] == "local-llm"
         )
-        self.assertNotIn("reasoning_effort", basalt_entry["litellm_params"])
+        self.assertEqual(basalt_entry["litellm_params"]["reasoning_effort"], "medium")
         self.assertEqual(
             basalt_entry["litellm_params"]["extra_body"],
             {"chat_template_kwargs": {"enable_thinking": True}},

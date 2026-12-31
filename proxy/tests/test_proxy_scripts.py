@@ -123,6 +123,76 @@ class ProxyScriptsTests(unittest.TestCase):
         self.assertNotIn("wait_ready 30", switch_text)
         self.assertIn("$PROXY_DIR/status.sh --logs", switch_text)
         self.assertIn("sync_claude_settings", switch_text)
+        self.assertIn("sync_pi_settings", switch_text)
+        self.assertNotIn('[ ! -f "$PI_EXT_FILE" ]', switch_text)
+
+    def test_sync_pi_settings_copies_thinking_level_map_without_backup_spam(self) -> None:
+        import json, stat
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            models_cfg = tmp_path / "models.json"
+            meta_file = tmp_path / "models-meta.json"
+            ext_tpl = tmp_path / "missing-ext.js"
+            ext_dst = tmp_path / "dst-ext.js"
+            models_cfg.write_text(
+                json.dumps({"providers": {"llama-cpp": {"baseUrl": "http://127.0.0.1:8000/v1", "models": []}}}),
+                encoding="utf-8",
+            )
+            meta_file.write_text(
+                json.dumps({
+                    "models": [
+                        {
+                            "id": "default",
+                            "name": "default -> Local",
+                            "reasoning": True,
+                            "input": ["text", "image"],
+                            "contextWindow": 131072,
+                            "maxTokens": 131072,
+                            "thinkingLevelMap": {"high": "medium", "xhigh": "xhigh"},
+                        }
+                    ]
+                }),
+                encoding="utf-8",
+            )
+            cmd = (
+                f'source "{PROXY_DIR}/_common.sh"; '
+                f'PI_MODELS="{models_cfg}"; RUNTIME_META="{meta_file}"; '
+                f'PI_EXT_TEMPLATE="{ext_tpl}"; PI_EXT_FILE="{ext_dst}"; '
+                f'sync_pi_settings "http://127.0.0.1:4000" "sk-test"'
+            )
+            # First bind creates 1 backup and copies thinkingLevelMap while keeping llama-cpp intact.
+            subprocess.run(["bash", "-c", cmd], check=True, capture_output=True, text=True)
+            doc = json.loads(models_cfg.read_text(encoding="utf-8"))
+            self.assertIn("llama-cpp", doc["providers"])
+            default_entry = doc["providers"]["proxy"]["models"][0]
+            self.assertEqual(default_entry["thinkingLevelMap"], {"high": "medium", "xhigh": "xhigh"})
+            self.assertEqual(default_entry["contextWindow"], 131072)
+            self.assertEqual(stat.S_IMODE(models_cfg.stat().st_mode), 0o600)
+            self.assertEqual(len(list(tmp_path.glob("models.json.bak.*"))), 1)
+
+            # Subsequent switch updates thinkingLevelMap without spawning extra .bak files.
+            meta_file.write_text(
+                json.dumps({
+                    "models": [
+                        {
+                            "id": "default",
+                            "name": "default -> Basalt",
+                            "reasoning": True,
+                            "input": ["text", "image"],
+                            "contextWindow": 262144,
+                            "maxTokens": 262144,
+                            "thinkingLevelMap": {"high": "xhigh", "xhigh": "xhigh"},
+                        }
+                    ]
+                }),
+                encoding="utf-8",
+            )
+            subprocess.run(["bash", "-c", cmd], check=True, capture_output=True, text=True)
+            doc2 = json.loads(models_cfg.read_text(encoding="utf-8"))
+            self.assertEqual(doc2["providers"]["proxy"]["models"][0]["thinkingLevelMap"]["high"], "xhigh")
+            self.assertEqual(doc2["providers"]["proxy"]["models"][0]["contextWindow"], 262144)
+            self.assertEqual(len(list(tmp_path.glob("models.json.bak.*"))), 1)
 
     def test_sync_claude_settings_tracks_context_window_and_local_slot_limit(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
